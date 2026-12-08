@@ -39,6 +39,8 @@ pub struct WindowRule {
     pub on_xdg_activate: Option<OnXdgActivate>,
     #[knuffel(child, unwrap(argument))]
     pub grab_mouse_when_focused: Option<bool>,
+    #[knuffel(child, unwrap(argument))]
+    pub max_pointer_rate: Option<u16>,
 
     // Rules applied dynamically.
     #[knuffel(child, unwrap(argument))]

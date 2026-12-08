@@ -379,6 +379,9 @@ pub struct Niri {
     /// The tiled window auto-master has already dealt with.
     pub auto_master_seen: Option<MappedId>,
     pub auto_master_paused: bool,
+    /// Pointer motion held back by `max-pointer-rate`, and the timer that delivers it.
+    pub motion_limiter: crate::input::motion_limiter::MotionLimiter,
+    pub motion_flush_timer: Option<RegistrationToken>,
     /// Command to run once the screenshot saved at this path is on disk.
     pub screenshot_then: Option<(String, Vec<String>)>,
     /// The window just clicked while unfocused, and the point inside it that was clicked.
@@ -3110,6 +3113,8 @@ impl Niri {
             warp_flash: WarpFlash::default(),
             auto_master_seen: None,
             auto_master_paused: false,
+            motion_limiter: Default::default(),
+            motion_flush_timer: None,
             screenshot_then: None,
             click_anchor: None,
             bind_cooldown_timers: HashMap::new(),

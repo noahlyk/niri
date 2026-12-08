@@ -50,11 +50,12 @@ use self::pick_color_grab::PickColorGrab;
 use self::pick_window_grab::PickWindowGrab;
 use self::resize_grab::ResizeGrab;
 use self::spatial_movement_grab::SpatialMovementGrab;
-#[cfg(feature = "dbus")]
 use crate::dbus::freedesktop_a11y::KbMonBlock;
 #[cfg(feature = "dbus")]
 use crate::dbus::gnome_shell::GlobalShortcutsPortalBinds;
 use crate::input::click_grab::ClickGrab;
+#[cfg(feature = "dbus")]
+use crate::input::motion_limiter::Motion;
 use crate::layout::scrolling::ScrollDirection;
 use crate::layout::{ActivateWindow, LayoutElement as _};
 use crate::niri::{CastTarget, Niri, PointerVisibility, State};
@@ -66,6 +67,7 @@ use crate::window::Mapped;
 
 pub mod backend_ext;
 pub mod click_grab;
+pub mod motion_limiter;
 pub mod move_grab;
 pub mod pick_color_grab;
 pub mod pick_window_grab;
@@ -3138,6 +3140,65 @@ impl State {
     }
 
     fn on_pointer_motion<I: InputBackend>(&mut self, event: I::PointerMotionEvent) {
+        let motion = Motion {
+            delta: event.delta(),
+            delta_unaccel: event.delta_unaccel(),
+            time: event.time(),
+        };
+        let interval = self.pointer_motion_interval();
+        let now = get_monotonic_time();
+        if let Some(motion) = self.niri.motion_limiter.push(motion, now, interval) {
+            self.cancel_motion_flush();
+            self.pointer_motion(motion);
+        } else if self.niri.motion_flush_timer.is_none() {
+            // The mouse may stop here: deliver the held motion when the interval is up.
+            let timer = Timer::from_duration(self.niri.motion_limiter.wait(now, interval));
+            let token = self
+                .niri
+                .event_loop
+                .insert_source(timer, |_, _, state| {
+                    state.niri.motion_flush_timer = None;
+                    state.flush_pointer_motion();
+                    TimeoutAction::Drop
+                })
+                .unwrap();
+            self.niri.motion_flush_timer = Some(token);
+        }
+    }
+
+    /// Time between motion deliveries wanted by the window under the pointer, if limited.
+    fn pointer_motion_interval(&self) -> Option<Duration> {
+        let (window, _) = self.niri.pointer_contents.window.as_ref()?;
+        let (_, mapped) = self
+            .niri
+            .layout
+            .windows()
+            .find(|(_, mapped)| mapped.window == *window)?;
+        let rate = mapped.rules().max_pointer_rate.filter(|rate| *rate > 0)?;
+        Some(Duration::from_secs(1) / u32::from(rate))
+    }
+
+    fn cancel_motion_flush(&mut self) {
+        if let Some(token) = self.niri.motion_flush_timer.take() {
+            self.niri.event_loop.remove(token);
+        }
+    }
+
+    /// Delivers held-back motion now, so that it stays ahead of what comes after it.
+    fn flush_pointer_motion(&mut self) {
+        self.cancel_motion_flush();
+        if let Some(motion) = self.niri.motion_limiter.flush(get_monotonic_time()) {
+            self.pointer_motion(motion);
+        }
+    }
+
+    fn pointer_motion(&mut self, motion: Motion) {
+        let Motion {
+            delta,
+            delta_unaccel,
+            time,
+        } = motion;
+
         let was_inside_hot_corner = self.niri.pointer_inside_hot_corner;
         // Any of the early returns here mean that the pointer is not inside the hot corner.
         self.niri.pointer_inside_hot_corner = false;
@@ -3154,7 +3215,7 @@ impl State {
         let pos = pointer.current_location();
 
         // We have an output, so we can compute the new location and focus.
-        let mut new_pos = pos + event.delta();
+        let mut new_pos = pos + delta;
 
         // We received an event for the regular pointer, so show it now.
         self.niri.pointer_visibility = PointerVisibility::Visible;
@@ -3200,9 +3261,9 @@ impl State {
                     self,
                     Some(under.clone()),
                     &RelativeMotionEvent {
-                        delta: event.delta(),
-                        delta_unaccel: event.delta_unaccel(),
-                        time: event.time(),
+                        delta,
+                        delta_unaccel,
+                        time,
                     },
                 );
 
@@ -3313,9 +3374,9 @@ impl State {
                     self,
                     Some(focus_surface),
                     &RelativeMotionEvent {
-                        delta: event.delta(),
-                        delta_unaccel: event.delta_unaccel(),
-                        time: event.time(),
+                        delta,
+                        delta_unaccel,
+                        time,
                     },
                 );
 
@@ -3337,7 +3398,7 @@ impl State {
             &MotionEvent {
                 location: new_pos,
                 serial,
-                time: event.time(),
+                time,
             },
         );
 
@@ -3345,9 +3406,9 @@ impl State {
             self,
             under.surface,
             &RelativeMotionEvent {
-                delta: event.delta(),
-                delta_unaccel: event.delta_unaccel(),
-                time: event.time(),
+                delta,
+                delta_unaccel,
+                time,
             },
         );
 
@@ -3511,6 +3572,8 @@ impl State {
     }
 
     fn on_pointer_button<I: InputBackend>(&mut self, event: I::PointerButtonEvent) {
+        self.flush_pointer_motion();
+
         let pointer = self.niri.seat.get_pointer().unwrap();
 
         let serial = SERIAL_COUNTER.next_serial();
@@ -3876,6 +3939,8 @@ impl State {
     }
 
     fn on_pointer_axis<I: InputBackend>(&mut self, event: I::PointerAxisEvent) {
+        self.flush_pointer_motion();
+
         self.niri.cancel_interrupted_release_binds();
 
         let pointer = &self.niri.seat.get_pointer().unwrap();

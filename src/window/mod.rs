@@ -79,6 +79,9 @@ pub struct ResolvedWindowRules {
     /// Whether to lock the mouse inside this window while it is focused.
     pub grab_mouse_when_focused: Option<bool>,
 
+    /// Most pointer motion updates per second to deliver while the pointer is on this window.
+    pub max_pointer_rate: Option<u16>,
+
     /// Extra bound on the minimum window width.
     pub min_width: Option<u16>,
     /// Extra bound on the minimum window height.
@@ -275,6 +278,10 @@ impl ResolvedWindowRules {
 
                 if let Some(x) = rule.grab_mouse_when_focused {
                     resolved.grab_mouse_when_focused = Some(x);
+                }
+
+                if let Some(x) = rule.max_pointer_rate {
+                    resolved.max_pointer_rate = Some(x);
                 }
 
                 if let Some(x) = rule.min_width {
