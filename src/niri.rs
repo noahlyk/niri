@@ -376,6 +376,8 @@ pub struct Niri {
     /// The tiled window auto-master has already dealt with.
     pub auto_master_seen: Option<MappedId>,
     pub auto_master_paused: bool,
+    /// Command to run once the screenshot saved at this path is on disk.
+    pub screenshot_then: Option<(String, Vec<String>)>,
     pub bind_cooldown_timers: HashMap<Key, RegistrationToken>,
     pub bind_repeat_timer: Option<RegistrationToken>,
     pub keyboard_focus: KeyboardFocus,
@@ -3047,6 +3049,7 @@ impl Niri {
             pending_tablet_release_binds: HashMap::new(),
             auto_master_seen: None,
             auto_master_paused: false,
+            screenshot_then: None,
             bind_cooldown_timers: HashMap::new(),
             bind_repeat_timer: Option::default(),
             presentation_state,
@@ -7054,6 +7057,7 @@ impl Niri {
         self.event_loop
             .insert_source(event_rx, move |event, _, state| match event {
                 calloop::channel::Event::Msg(path) => {
+                    state.run_screenshot_then(path.as_deref());
                     state.ipc_screenshot_taken(path);
                 }
                 calloop::channel::Event::Closed => (),
