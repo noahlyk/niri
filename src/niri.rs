@@ -167,6 +167,7 @@ use crate::protocols::mutter_x11_interop::MutterX11InteropManagerState;
 use crate::protocols::output_management::OutputManagementManagerState;
 use crate::protocols::screencopy::{Screencopy, ScreencopyManagerState};
 use crate::render_helpers::blur::BlurOptions;
+use crate::render_helpers::border::BorderRenderElement;
 use crate::render_helpers::debug::push_opaque_regions;
 use crate::render_helpers::primary_gpu_texture::PrimaryGpuTextureRenderElement;
 use crate::render_helpers::renderer::NiriRenderer;
@@ -186,6 +187,7 @@ use crate::ui::hotkey_overlay::HotkeyOverlay;
 use crate::ui::mru::{MruCloseRequest, WindowMruUi, WindowMruUiRenderElement};
 use crate::ui::screen_transition::{self, ScreenTransition};
 use crate::ui::screenshot_ui::{OutputScreenshot, ScreenshotUi, ScreenshotUiRenderElement};
+use crate::ui::warp_flash::WarpFlash;
 use crate::utils::scale::{closest_representable_scale, guess_monitor_scale};
 use crate::utils::spawning::{self, CHILD_DISPLAY, CHILD_ENV};
 use crate::utils::vblank_throttle::VBlankThrottle;
@@ -373,6 +375,7 @@ pub struct Niri {
     pub pending_mouse_release_binds: HashMap<u32, Bind>,
     /// Same as `pending_release_binds`, but for tablet tool buttons, keyed by the button code.
     pub pending_tablet_release_binds: HashMap<u32, Bind>,
+    pub warp_flash: WarpFlash,
     pub bind_cooldown_timers: HashMap<Key, RegistrationToken>,
     pub bind_repeat_timer: Option<RegistrationToken>,
     pub keyboard_focus: KeyboardFocus,
@@ -1127,6 +1130,13 @@ impl State {
             }
             CenterCoords::BothAlways => center_f64(rect),
         };
+
+        // Not while the pointer is hidden: there is nothing to point at.
+        if !self.niri.config.borrow().cursor.no_warp_flash
+            && self.niri.pointer_visibility.is_visible()
+        {
+            self.niri.warp_flash.warped(cur_loc, p);
+        }
 
         self.move_cursor(p);
         true
@@ -2990,6 +3000,7 @@ impl Niri {
             pending_release_binds: HashMap::new(),
             pending_mouse_release_binds: HashMap::new(),
             pending_tablet_release_binds: HashMap::new(),
+            warp_flash: WarpFlash::default(),
             bind_cooldown_timers: HashMap::new(),
             bind_repeat_timer: Option::default(),
             presentation_state,
@@ -4800,6 +4811,18 @@ impl Niri {
             self.render_pointer(ctx.renderer, output, &mut |elem| push(elem.into()));
         }
 
+        // The warp ring goes right under the pointer, and not into screencasts of a locked screen.
+        if include_pointer && !self.is_locked() && BorderRenderElement::has_shader(ctx.renderer) {
+            if let Some(geo) = self.global_space.output_geometry(output) {
+                let ring =
+                    self.warp_flash
+                        .render(&self.config.borrow(), geo.to_f64(), output_scale.x);
+                if let Some(ring) = ring {
+                    push(ring.into());
+                }
+            }
+        }
+
         // Next, the screen transition texture.
         {
             if let Some(transition) = &state.screen_transition {
@@ -5260,6 +5283,7 @@ impl Niri {
             state.unfinished_animations_remain |= self.screenshot_ui.are_animations_ongoing();
             state.unfinished_animations_remain |= self.window_mru_ui.are_animations_ongoing();
             state.unfinished_animations_remain |= state.screen_transition.is_some();
+            state.unfinished_animations_remain |= self.warp_flash.is_ongoing();
 
             // Also keep redrawing if the current cursor is animated.
             state.unfinished_animations_remain |= self
@@ -7941,6 +7965,7 @@ niri_render_elements! {
         WindowMruUi = WindowMruUiRenderElement<R>,
         ExitConfirmDialog = ExitConfirmDialogRenderElement,
         Texture = PrimaryGpuTextureRenderElement,
+        WarpFlash = BorderRenderElement,
         // Used for the CPU-rendered panels.
         RelocatedMemoryBuffer = RelocateRenderElement<MemoryRenderBufferRenderElement<R>>,
     }

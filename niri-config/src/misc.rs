@@ -20,6 +20,8 @@ pub struct Cursor {
     pub xcursor_size: u8,
     pub hide_when_typing: bool,
     pub hide_after_inactive_ms: Option<u32>,
+    /// Don't draw a ring where warp-mouse-to-focus moves the pointer.
+    pub no_warp_flash: bool,
 }
 
 impl Default for Cursor {
@@ -29,6 +31,7 @@ impl Default for Cursor {
             xcursor_size: 24,
             hide_when_typing: false,
             hide_after_inactive_ms: None,
+            no_warp_flash: false,
         }
     }
 }
@@ -43,12 +46,14 @@ pub struct CursorPart {
     pub hide_when_typing: Option<Flag>,
     #[knuffel(child, unwrap(argument))]
     pub hide_after_inactive_ms: Option<u32>,
+    #[knuffel(child)]
+    pub no_warp_flash: Option<Flag>,
 }
 
 impl MergeWith<CursorPart> for Cursor {
     fn merge_with(&mut self, part: &CursorPart) {
         merge_clone!((self, part), xcursor_theme, xcursor_size);
-        merge!((self, part), hide_when_typing);
+        merge!((self, part), hide_when_typing, no_warp_flash);
         merge_clone_opt!((self, part), hide_after_inactive_ms);
     }
 }
