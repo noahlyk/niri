@@ -339,7 +339,20 @@ async fn process(ctx: &ClientCtx, request: Request) -> Reply {
         Request::FocusedWindow => {
             let state = ctx.event_stream_state.borrow();
             let windows = &state.windows.windows;
-            let window = windows.values().find(|win| win.is_focused).cloned();
+            let mut window = windows.values().find(|win| win.is_focused).cloned();
+            // The overview holds the keyboard, but actions still apply to the focused
+            // workspace's active window: report that one.
+            if window.is_none() && state.overview.is_open {
+                let active = state
+                    .workspaces
+                    .workspaces
+                    .values()
+                    .find(|ws| ws.is_focused);
+                window = active
+                    .and_then(|ws| ws.active_window_id)
+                    .and_then(|id| windows.get(&id))
+                    .cloned();
+            }
             Response::FocusedWindow(window)
         }
         Request::PickWindow => {
