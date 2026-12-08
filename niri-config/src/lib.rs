@@ -1481,6 +1481,7 @@ mod tests {
                 hide_after_inactive_ms: Some(
                     3000,
                 ),
+                no_warp_flash: false,
             },
             screenshot_path: ScreenshotPath(
                 Some(
