@@ -205,6 +205,7 @@ pub enum Action {
     FocusNamedWorkspacePrevious,
     MoveColumnToNamedWorkspaceNext,
     MoveColumnToNamedWorkspacePrevious,
+    FocusUrgentWindow,
     MoveWindowDown,
     MoveWindowUp,
     MoveWindowDownOrToWorkspaceDown,
@@ -501,6 +502,7 @@ impl From<niri_ipc::Action> for Action {
             niri_ipc::Action::MoveColumnToNamedWorkspacePrevious {} => {
                 Self::MoveColumnToNamedWorkspacePrevious
             }
+            niri_ipc::Action::FocusUrgentWindow {} => Self::FocusUrgentWindow,
             niri_ipc::Action::MoveColumnLeftOrToMonitorLeft {} => {
                 Self::MoveColumnLeftOrToMonitorLeft
             }

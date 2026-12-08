@@ -437,6 +437,8 @@ pub enum Action {
     MoveColumnToNamedWorkspaceNext {},
     /// Move the focused column to the previous named workspace on this monitor.
     MoveColumnToNamedWorkspacePrevious {},
+    /// Focus a window that is asking for attention.
+    FocusUrgentWindow {},
     /// Move the focused column to a specific index on its workspace.
     MoveColumnToIndex {
         /// New index for the column.
