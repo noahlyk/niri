@@ -192,6 +192,9 @@ pub enum Action {
     MoveColumnLeftOrToMonitorLeft,
     MoveColumnRightOrToMonitorRight,
     MoveColumnToIndex(#[knuffel(argument)] usize),
+    ToggleMaster,
+    PromoteColumn(#[knuffel(argument)] usize),
+    SendColumn(#[knuffel(argument)] usize),
     ToggleAutoMaster,
     MoveWindowDown,
     MoveWindowUp,
@@ -471,6 +474,9 @@ impl From<niri_ipc::Action> for Action {
             niri_ipc::Action::MoveColumnToFirst {} => Self::MoveColumnToFirst,
             niri_ipc::Action::MoveColumnToLast {} => Self::MoveColumnToLast,
             niri_ipc::Action::MoveColumnToIndex { index } => Self::MoveColumnToIndex(index),
+            niri_ipc::Action::ToggleMaster {} => Self::ToggleMaster,
+            niri_ipc::Action::PromoteColumn { index } => Self::PromoteColumn(index),
+            niri_ipc::Action::SendColumn { index } => Self::SendColumn(index),
             niri_ipc::Action::ToggleAutoMaster {} => Self::ToggleAutoMaster,
             niri_ipc::Action::MoveColumnLeftOrToMonitorLeft {} => {
                 Self::MoveColumnLeftOrToMonitorLeft
