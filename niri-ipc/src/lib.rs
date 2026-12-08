@@ -521,6 +521,20 @@ pub enum Action {
     MoveColumnLeftOrToMonitorLeft {},
     /// Move the focused column to the right or to the monitor to the right.
     MoveColumnRightOrToMonitorRight {},
+    /// Make the focused column the first one, or swap with the second if it already is.
+    ToggleMaster {},
+    /// Move the column at an index to the first position and focus it.
+    PromoteColumn {
+        /// Index of the column, starting from 1.
+        #[cfg_attr(feature = "clap", arg())]
+        index: usize,
+    },
+    /// Move the focused column to an index, then focus the first column.
+    SendColumn {
+        /// Index to move the column to, starting from 1.
+        #[cfg_attr(feature = "clap", arg())]
+        index: usize,
+    },
     /// Pause or resume auto-master.
     ToggleAutoMaster {},
     /// Move the focused column to a specific index on its workspace.
