@@ -1691,6 +1691,7 @@ mod tests {
                         a: 0.3137255,
                     },
                 },
+                stay_open_on_window_open: false,
             },
             environment: Environment(
                 [
