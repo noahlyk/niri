@@ -372,6 +372,14 @@ impl<W: LayoutElement> Monitor<W> {
         self.active_workspace_idx
     }
 
+    pub fn workspace_count(&self) -> usize {
+        self.workspaces.len()
+    }
+
+    pub fn workspace_name(&self, idx: usize) -> Option<&String> {
+        self.workspaces.get(idx)?.name()
+    }
+
     pub fn active_workspace_ref(&self) -> &Workspace<W> {
         &self.workspaces[self.active_workspace_idx]
     }
