@@ -154,6 +154,7 @@ use crate::input::{
 use crate::ipc::server::IpcServer;
 use crate::layer::mapped::LayerSurfaceRenderElement;
 use crate::layer::MappedLayer;
+use crate::layout::history::History;
 use crate::layout::tile::TileRenderElement;
 use crate::layout::workspace::{Workspace, WorkspaceId};
 use crate::layout::{
@@ -379,6 +380,12 @@ pub struct Niri {
     /// The tiled window auto-master has already dealt with.
     pub auto_master_seen: Option<MappedId>,
     pub auto_master_paused: bool,
+    /// Past arrangements for `undo-layout`.
+    pub layout_history: History<Window>,
+    /// Something may have rearranged windows since the last recorded arrangement.
+    pub layout_history_dirty: bool,
+    /// Focus and workspace at the last recording, to notice changes without an action.
+    pub layout_history_focus: Option<(Option<MappedId>, WorkspaceId)>,
     /// Pointer motion held back by `max-pointer-rate`, and the timer that delivers it.
     pub motion_limiter: crate::input::motion_limiter::MotionLimiter,
     pub motion_flush_timer: Option<RegistrationToken>,
@@ -900,6 +907,7 @@ impl State {
         self.refresh_popup_grab();
         self.update_keyboard_focus();
         self.apply_auto_master();
+        self.record_layout_history();
 
         // Should be called before refresh_layout() because that one will refresh other window
         // states and then send a pending configure.
@@ -1249,6 +1257,38 @@ impl State {
             anchor.is_some_and(|(_, offset)| self.move_cursor_into_focused_window(offset));
         if promote && !anchored {
             self.maybe_warp_cursor_to_focus();
+        }
+    }
+
+    /// Records the arrangement once it has settled, so one pick is one undo step.
+    fn record_layout_history(&mut self) {
+        // Mid-drag and in the overview the arrangement is still being decided.
+        if self.niri.layout.is_overview_open()
+            || self.niri.seat.get_pointer().unwrap().is_grabbed()
+            || self.niri.layout.interactive_move_is_moving()
+        {
+            self.niri.layout_history_dirty = true;
+            return;
+        }
+        // This runs on every event loop turn, so only look closer when something happened.
+        let layout = &self.niri.layout;
+        let focus = layout
+            .active_workspace()
+            .map(|ws| (layout.focus().map(|mapped| mapped.id()), ws.id()));
+        if !self.niri.layout_history_dirty && focus == self.niri.layout_history_focus {
+            return;
+        }
+        self.niri.layout_history_dirty = false;
+        self.niri.layout_history_focus = focus;
+        let now = self.niri.layout.snapshot();
+        self.niri.layout_history.record(now);
+    }
+
+    pub fn step_layout_history(&mut self, redo: bool) {
+        if self.niri.layout_history.step(&mut self.niri.layout, redo) {
+            self.maybe_warp_cursor_to_focus();
+            // FIXME: granular
+            self.niri.queue_redraw_all();
         }
     }
 
@@ -3113,6 +3153,9 @@ impl Niri {
             warp_flash: WarpFlash::default(),
             auto_master_seen: None,
             auto_master_paused: false,
+            layout_history: Default::default(),
+            layout_history_dirty: true,
+            layout_history_focus: None,
             motion_limiter: Default::default(),
             motion_flush_timer: None,
             screenshot_then: None,

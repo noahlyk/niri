@@ -561,6 +561,10 @@ pub enum Action {
     },
     /// Pause or resume auto-master.
     ToggleAutoMaster {},
+    /// Undo the last change to window arrangement or focus.
+    UndoLayout {},
+    /// Redo the change that was last undone.
+    RedoLayout {},
     /// Focus a workspace and its first column.
     FocusWorkspaceMaster {
         /// Reference (index or name) of the workspace.

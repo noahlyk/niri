@@ -162,6 +162,14 @@ impl ColumnId {
     }
 }
 
+/// One column as `undo-layout` remembers it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SavedColumn<Id> {
+    pub windows: Vec<Id>,
+    pub width: ColumnWidth,
+    pub is_full_width: bool,
+}
+
 #[derive(Debug)]
 pub struct Column<W: LayoutElement> {
     /// Tiles in this column.
@@ -974,6 +982,79 @@ impl<W: LayoutElement> ScrollingSpace<W> {
             for col in &mut self.columns[..=col_idx] {
                 col.animate_move_x_from(offset);
             }
+        }
+    }
+
+    /// The columns by window id, for `undo-layout`.
+    pub(super) fn saved_columns(&self) -> Vec<SavedColumn<W::Id>> {
+        self.columns
+            .iter()
+            .map(|col| SavedColumn {
+                windows: col.tiles.iter().map(|t| t.window().id().clone()).collect(),
+                width: col.width,
+                is_full_width: col.is_full_width,
+            })
+            .collect()
+    }
+
+    /// Regroups and reorders the windows here to match `saved`. Windows that are gone are
+    /// skipped, and windows `saved` does not mention end up after the ones it does.
+    pub(super) fn restore_columns(&mut self, saved: &[SavedColumn<W::Id>]) {
+        let mut at = 0;
+        for target in saved {
+            let windows: Vec<&W::Id> = target
+                .windows
+                .iter()
+                .filter(|id| self.columns.iter().any(|col| col.contains(id)))
+                .collect();
+            let Some(&first) = windows.first() else {
+                continue;
+            };
+
+            let from = self.columns.iter().position(|col| col.contains(first));
+            let Some(from) = from else {
+                continue;
+            };
+            let shared = self.columns[from]
+                .tiles
+                .iter()
+                .any(|tile| !windows.contains(&tile.window().id()));
+            if shared {
+                let removed = self.remove_tile(first, Transaction::new());
+                let (width, full) = (target.width, target.is_full_width);
+                self.add_tile(Some(at), removed.tile, false, width, full, None);
+            } else if from != at {
+                self.activate_column(from);
+                self.move_column_to(at, true);
+            }
+
+            // Reordering must not change which window is on top (it matters for tabs).
+            let column = &self.columns[at];
+            let shown = column.tiles[column.active_tile_idx].window().id().clone();
+
+            for (idx, &id) in windows.iter().enumerate() {
+                if self.columns[at].position(id).is_none() {
+                    let removed = self.remove_tile(id, Transaction::new());
+                    self.add_tile_to_column(at, Some(idx), removed.tile, false);
+                }
+                let column = &mut self.columns[at];
+                if let Some(current) = column.position(id) {
+                    column.tiles.swap(current, idx);
+                    column.data.swap(current, idx);
+                }
+            }
+
+            let column = &mut self.columns[at];
+            if column.width != target.width || column.is_full_width != target.is_full_width {
+                column.width = target.width;
+                column.is_full_width = target.is_full_width;
+                column.preset_width_idx = None;
+            }
+            column.active_tile_idx = column.position(&shown).unwrap_or(0);
+            column.tiles[column.active_tile_idx].ensure_alpha_animates_to_1();
+            column.update_tile_sizes(true);
+            self.data[at].update(column);
+            at += 1;
         }
     }
 

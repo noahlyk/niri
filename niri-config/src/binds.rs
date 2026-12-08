@@ -365,6 +365,8 @@ pub enum Action {
     ScreenshotScreenThen(#[knuffel(arguments)] Vec<String>),
     ScreenshotWindowThen(#[knuffel(arguments)] Vec<String>),
     ToggleAutoMaster,
+    UndoLayout,
+    RedoLayout,
     FocusWorkspaceMaster(
         #[knuffel(argument)] WorkspaceReference,
         #[knuffel(property(name = "smart"), default)] bool,
@@ -730,6 +732,8 @@ impl From<niri_ipc::Action> for Action {
                 Self::ScreenshotWindowThen(command)
             }
             niri_ipc::Action::ToggleAutoMaster {} => Self::ToggleAutoMaster,
+            niri_ipc::Action::UndoLayout {} => Self::UndoLayout,
+            niri_ipc::Action::RedoLayout {} => Self::RedoLayout,
             niri_ipc::Action::FocusWorkspaceMaster { reference, smart } => {
                 Self::FocusWorkspaceMaster(WorkspaceReference::from(reference), smart)
             }

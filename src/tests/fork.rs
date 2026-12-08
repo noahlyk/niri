@@ -168,3 +168,109 @@ fn focus_or_spawn_focuses_an_existing_window() {
         "it is a pick: promoted like any other"
     );
 }
+
+#[test]
+fn undo_layout_steps_back_through_focus_and_order() {
+    let (mut f, id) = fixture();
+    open(&mut f, id, "a");
+    open(&mut f, id, "b");
+    open(&mut f, id, "c");
+    assert_eq!(columns(&mut f), "c* b a");
+
+    act(&mut f, Action::FocusColumnRight);
+    let a = id_of(&mut f, "a");
+    act(&mut f, Action::FocusWindow(a));
+    assert_eq!(
+        columns(&mut f),
+        "a* c b",
+        "focus and auto-master are one step"
+    );
+
+    act(&mut f, Action::UndoLayout);
+    assert_eq!(columns(&mut f), "c b* a");
+    act(&mut f, Action::UndoLayout);
+    assert_eq!(columns(&mut f), "c* b a");
+
+    act(&mut f, Action::RedoLayout);
+    assert_eq!(columns(&mut f), "c b* a");
+    act(&mut f, Action::RedoLayout);
+    assert_eq!(columns(&mut f), "a* c b");
+}
+
+#[test]
+fn undo_layout_regroups_columns() {
+    let (mut f, id) = fixture();
+    open(&mut f, id, "a");
+    open(&mut f, id, "b");
+    open(&mut f, id, "c");
+
+    act(&mut f, Action::ConsumeWindowIntoColumn);
+    assert_eq!(columns(&mut f), "b c* a", "b joined c's column");
+    let stacked = |f: &mut Fixture| {
+        f.niri()
+            .layout
+            .active_workspace()
+            .unwrap()
+            .windows()
+            .count()
+    };
+    assert_eq!(stacked(&mut f), 3);
+
+    act(&mut f, Action::UndoLayout);
+    assert_eq!(columns(&mut f), "c* b a");
+    act(&mut f, Action::RedoLayout);
+    assert_eq!(columns(&mut f), "b c* a");
+}
+
+#[test]
+fn undo_layout_brings_a_column_back_from_another_workspace() {
+    let (mut f, id) = fixture();
+    open(&mut f, id, "a");
+    open(&mut f, id, "b");
+
+    act(
+        &mut f,
+        Action::MoveColumnToWorkspace(WorkspaceReference::Name("two".into()), true),
+    );
+    assert_eq!(columns(&mut f), "b*");
+
+    act(&mut f, Action::UndoLayout);
+    assert_eq!(columns(&mut f), "b* a");
+    act(&mut f, Action::RedoLayout);
+    assert_eq!(columns(&mut f), "b*");
+}
+
+#[test]
+fn undo_layout_ignores_windows_that_closed() {
+    let (mut f, id) = fixture();
+    open(&mut f, id, "a");
+    let b = open(&mut f, id, "b");
+    open(&mut f, id, "c");
+    act(&mut f, Action::SendColumn(3));
+    assert_eq!(columns(&mut f), "b* a c");
+
+    let window = f.client(id).window(&b);
+    window.attach_null();
+    window.commit();
+    f.double_roundtrip(id);
+    refresh(&mut f);
+
+    act(&mut f, Action::UndoLayout);
+    assert_eq!(columns(&mut f), "c* a");
+}
+
+#[test]
+fn undo_layout_brings_a_column_back_from_another_monitor() {
+    let (mut f, id) = fixture();
+    f.add_output(2, (1920, 1080));
+    open(&mut f, id, "a");
+    open(&mut f, id, "b");
+
+    act(&mut f, Action::MoveColumnToMonitorRight);
+    assert_eq!(columns(&mut f), "b*");
+
+    act(&mut f, Action::UndoLayout);
+    assert_eq!(columns(&mut f), "b* a");
+    act(&mut f, Action::RedoLayout);
+    assert_eq!(columns(&mut f), "b*");
+}

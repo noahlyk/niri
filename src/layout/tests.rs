@@ -4929,3 +4929,43 @@ proptest! {
         check_ops_with_options(options, ops);
     }
 }
+
+proptest! {
+    #![proptest_config(ProptestConfig {
+        cases: if std::env::var_os("RUN_SLOW_TESTS").is_none() {
+            256
+        } else {
+            ProptestConfig::default().cases
+        },
+        ..ProptestConfig::default()
+    })]
+
+    /// `undo-layout` may be asked to go back to any earlier arrangement.
+    #[test]
+    fn restoring_an_earlier_layout_keeps_it_valid(
+        before: Vec<Op>,
+        after: Vec<Op>,
+        later: Vec<Op>,
+    ) {
+        // Random operations alone rarely build up enough to rearrange, so start busy.
+        let setup = [Op::AddOutput(1), Op::AddOutput(2)].into_iter().chain((1..=5).map(|id| {
+            Op::AddWindow {
+                params: TestWindowParams::new(id),
+            }
+        }));
+        let mut layout = Layout::default();
+        check_ops_on_layout(&mut layout, setup);
+        check_ops_on_layout(&mut layout, before);
+        let first = layout.snapshot();
+        check_ops_on_layout(&mut layout, after);
+        let second = layout.snapshot();
+
+        layout.restore(&first);
+        layout.verify_invariants();
+        check_ops_on_layout(&mut layout, later);
+        layout.restore(&second);
+        layout.verify_invariants();
+        layout.restore(&first);
+        layout.verify_invariants();
+    }
+}

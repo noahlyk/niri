@@ -949,6 +949,7 @@ impl State {
                 | Action::FocusOrSpawn(_)
         );
         self.run_action(action, allow_when_locked, time);
+        self.niri.layout_history_dirty = true;
         if navigation && !self.niri.layout.is_overview_open() {
             self.keep_focused_column();
         }
@@ -1981,6 +1982,8 @@ impl State {
                     self.run_action(action, false, time);
                 }
             }
+            Action::UndoLayout => self.step_layout_history(false),
+            Action::RedoLayout => self.step_layout_history(true),
             Action::ToggleAutoMaster => {
                 self.niri.auto_master_paused = !self.niri.auto_master_paused;
                 let state = if self.niri.auto_master_paused {

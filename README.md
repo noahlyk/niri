@@ -31,6 +31,8 @@ move-column-to-workspace-master "name"
 focus-named-workspace-next         // and -previous
 move-column-to-named-workspace-next
 focus-urgent-window
+undo-layout                        // step back through window arrangement and focus
+redo-layout                        // and forward again
 focus-or-spawn "app-id" "command" "arg"…
 screenshot-then "satty" "--filename"      // the saved file is appended; also
                                           // screenshot-screen-then, screenshot-window-then

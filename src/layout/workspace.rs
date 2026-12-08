@@ -19,7 +19,7 @@ use smithay::wayland::shell::xdg::SurfaceCachedState;
 
 use super::floating::{FloatingSpace, FloatingSpaceRenderElement};
 use super::scrolling::{
-    Column, ColumnWidth, ScrollDirection, ScrollingSpace, ScrollingSpaceRenderElement,
+    Column, ColumnWidth, SavedColumn, ScrollDirection, ScrollingSpace, ScrollingSpaceRenderElement,
 };
 use super::shadow::Shadow;
 use super::tile::{Tile, TileRenderSnapshot};
@@ -1117,6 +1117,14 @@ impl<W: LayoutElement> Workspace<W> {
 
     pub fn is_floating_active(&self) -> bool {
         self.floating_is_active.get()
+    }
+
+    pub(super) fn saved_columns(&self) -> Vec<SavedColumn<W::Id>> {
+        self.scrolling.saved_columns()
+    }
+
+    pub(super) fn restore_columns(&mut self, saved: &[SavedColumn<W::Id>]) {
+        self.scrolling.restore_columns(saved);
     }
 
     pub fn move_column_to_index(&mut self, index: usize, focus: bool) {
