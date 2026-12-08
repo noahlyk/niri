@@ -1645,6 +1645,7 @@ mod tests {
                     },
                 ),
                 workspace_auto_back_and_forth: true,
+                pass_focus_click: false,
                 mod_key: Some(
                     IsoLevel3Shift,
                 ),
