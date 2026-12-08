@@ -52,7 +52,7 @@ Each feature is also on its own branch, one commit on top of the same upstream c
 
 `feat/click-swallow`, `feat/warp-ring`, `feat/overview-close-on-open`, `feat/overview-ipc-focus`,
 `feat/swallow-mod-keys`, `feat/auto-master`, and on top of `feat/auto-master`:
-`feat/master-actions`, `feat/workspace-actions`, `feat/focus-urgent`, `feat/click-anchor`.
+`feat/master-actions`, `feat/workspace-actions`, `feat/focus-urgent`, `feat/click-anchor`, `feat/glue-actions`.
 
 A weekly job (`.github/workflows/sync.yml`) merges each new upstream release, builds and tests it,
 and pushes only if that passes; otherwise it opens an issue.
