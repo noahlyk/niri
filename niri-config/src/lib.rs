@@ -1135,6 +1135,7 @@ mod tests {
                 ),
                 workspace_auto_back_and_forth: true,
                 pass_focus_click: false,
+                auto_master: false,
                 swallow_unbound_mod_keys: false,
                 mod_key: Some(
                     IsoLevel3Shift,

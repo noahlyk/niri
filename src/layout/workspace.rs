@@ -1071,6 +1071,15 @@ impl<W: LayoutElement> Workspace<W> {
         self.scrolling.move_column_to_last();
     }
 
+    /// The column the next column action applies to is a tiled one past the first.
+    pub fn is_active_column_off_master(&self) -> bool {
+        !self.floating_is_active.get() && !self.scrolling.is_first_column_active()
+    }
+
+    pub fn is_floating_active(&self) -> bool {
+        self.floating_is_active.get()
+    }
+
     pub fn move_column_to_index(&mut self, index: usize) {
         if self.floating_is_active.get() {
             return;

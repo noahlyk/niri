@@ -398,6 +398,8 @@ pub enum Action {
     MoveColumnLeftOrToMonitorLeft {},
     /// Move the focused column to the right or to the monitor to the right.
     MoveColumnRightOrToMonitorRight {},
+    /// Pause or resume auto-master.
+    ToggleAutoMaster {},
     /// Move the focused column to a specific index on its workspace.
     MoveColumnToIndex {
         /// New index for the column.
