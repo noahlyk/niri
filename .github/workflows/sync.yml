@@ -1,0 +1,83 @@
+name: sync upstream release
+
+# Merges the newest upstream release into a candidate branch, tests it, and only then
+# fast-forwards the default branch, so `git pull` always works and never gets a broken build.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.merge.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: noahlyk
+          fetch-depth: 0
+      - name: Merge the newest upstream release
+        id: merge
+        run: |
+          git fetch -q --tags https://github.com/niri-wm/niri.git
+          tag=$(git tag -l 'v[0-9]*' --sort=-v:refname | head -n1)
+          if git merge-base --is-ancestor "$tag" HEAD; then
+            echo "already contains $tag"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git merge --no-ff --no-commit "$tag" || true
+          # This fork keeps its own workflows.
+          git rm -rqf --ignore-unmatch .github/workflows
+          git checkout HEAD -- .github/workflows
+          if [ -n "$(git diff --name-only --diff-filter=U)" ]; then
+            echo "conflicts:"; git diff --name-only --diff-filter=U
+            exit 1
+          fi
+          git commit -qm "chore: merge upstream $tag"
+          git push -f origin HEAD:refs/heads/sync-candidate
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: merge
+    if: needs.merge.outputs.tag != ''
+    uses: ./.github/workflows/check.yml
+    with:
+      ref: sync-candidate
+
+  promote:
+    needs: [merge, check]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: sync-candidate
+          fetch-depth: 0
+      - name: Fast-forward the default branch
+        run: |
+          git push origin HEAD:refs/heads/noahlyk
+          git push origin --delete sync-candidate
+          # The release tag gives builds their version number; not fatal if refused.
+          git fetch -q https://github.com/niri-wm/niri.git "refs/tags/${{ needs.merge.outputs.tag }}:refs/tags/${{ needs.merge.outputs.tag }}" || true
+          git push origin "refs/tags/${{ needs.merge.outputs.tag }}" || true
+
+  report:
+    needs: [merge, check, promote]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open an issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Upstream sync needs a hand"
+          open=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "$title in:title" --json number -q length)
+          [ "$open" = "0" ] && gh issue create -R "$GITHUB_REPOSITORY" --title "$title" \
+            --body "The weekly merge of the newest niri release failed: $RUN_URL" || true

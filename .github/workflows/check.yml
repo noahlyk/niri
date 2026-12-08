@@ -1,0 +1,33 @@
+name: check
+
+on:
+  push:
+    branches: [noahlyk]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install dependencies
+        run: >
+          pacman -Syu --noconfirm base-devel git rust clang cairo glib2 libdisplay-info libinput
+          libpipewire libxkbcommon mesa pango pixman seatd systemd-libs
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Test
+        run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)" RAYON_NUM_THREADS=2
+          cargo test --all --exclude niri-visual-tests --locked
+      - name: Build
+        run: cargo build --release --locked
