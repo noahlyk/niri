@@ -332,6 +332,8 @@ pub struct Niri {
     /// The tiled window auto-master has already dealt with.
     pub auto_master_seen: Option<MappedId>,
     pub auto_master_paused: bool,
+    /// The window just clicked while unfocused, and the point inside it that was clicked.
+    pub click_anchor: Option<(MappedId, Point<f64, Logical>)>,
     pub bind_cooldown_timers: HashMap<Key, RegistrationToken>,
     pub bind_repeat_timer: Option<RegistrationToken>,
     pub keyboard_focus: KeyboardFocus,
@@ -947,12 +949,56 @@ impl State {
         }
     }
 
+    /// The unfocused window under the pointer, and where inside it the pointer is.
+    fn click_anchor_under_pointer(&self) -> Option<(MappedId, Point<f64, Logical>)> {
+        let pos = self.niri.seat.get_pointer().unwrap().current_location();
+        let (output, pos_within_output) = self.niri.output_under(pos)?;
+        let (mapped, hit) = self.niri.layout.window_under(output, pos_within_output)?;
+        let HitType::Input { win_pos } = hit else {
+            return None;
+        };
+        if self.niri.layout.focus().map(|focus| focus.id()) == Some(mapped.id()) {
+            return None;
+        }
+        // win_pos is the buffer's position; measure from the window geometry inside it.
+        let origin = win_pos + mapped.window.geometry().loc.to_f64();
+        Some((mapped.id(), pos_within_output - origin))
+    }
+
+    /// Puts the pointer at `offset` inside the focused tiled window.
+    fn move_cursor_into_focused_window(&mut self, offset: Point<f64, Logical>) -> bool {
+        let layout = &self.niri.layout;
+        let Some(output) = layout.active_output() else {
+            return false;
+        };
+        let Some(window) = layout.focus() else {
+            return false;
+        };
+        let size = window.size().to_f64();
+        let monitor = layout.monitor_for_output(output).unwrap();
+        let Some(tile) = monitor.active_tile_visual_rectangle() else {
+            return false;
+        };
+        let output_geo = self.niri.global_space.output_geometry(output).unwrap();
+        // The window sits centred in its tile (borders are equal on both sides).
+        let border = Point::from(((tile.size.w - size.w) / 2., (tile.size.h - size.h) / 2.));
+        let target = output_geo.loc.to_f64() + tile.loc + border + offset;
+        if !self.niri.config.borrow().cursor.no_warp_flash {
+            let from = self.niri.seat.get_pointer().unwrap().current_location();
+            self.niri.warp_flash.warped(from, target);
+        }
+        self.move_cursor(target);
+        true
+    }
+
     /// A button went down on a window. Mod-drags arrange by hand, so that window stays put.
     pub fn auto_master_click(&mut self, mod_down: bool) {
         if mod_down {
             if let Some(id) = self.niri.window_under_cursor().map(|mapped| mapped.id()) {
                 self.niri.auto_master_seen = Some(id);
             }
+        } else if self.niri.config.borrow().input.auto_master {
+            self.niri.click_anchor = self.click_anchor_under_pointer();
         }
     }
 
@@ -966,21 +1012,31 @@ impl State {
         if self.niri.seat.get_pointer().unwrap().is_grabbed() {
             return;
         }
+        let anchor = self.niri.click_anchor.take();
         let Some(id) = self.focused_tiled_window() else {
             return;
         };
-        if self.niri.auto_master_seen.replace(id) == Some(id) || self.niri.auto_master_paused {
+        let new = self.niri.auto_master_seen.replace(id) != Some(id);
+        let anchor = anchor.filter(|(clicked, _)| *clicked == id);
+        if !new && anchor.is_none() {
             return;
         }
-        let off_master = self
-            .niri
-            .layout
-            .active_workspace()
-            .is_some_and(|ws| ws.is_active_column_off_master());
-        if off_master {
+        let promote = new
+            && !self.niri.auto_master_paused
+            && self
+                .niri
+                .layout
+                .active_workspace()
+                .is_some_and(|ws| ws.is_active_column_off_master());
+        if promote {
             self.niri.layout.move_column_to_first();
-            self.maybe_warp_cursor_to_focus();
             self.niri.queue_redraw_all();
+        }
+        // A clicked window keeps the pointer on the spot that was clicked, wherever it went.
+        let anchored =
+            anchor.is_some_and(|(_, offset)| self.move_cursor_into_focused_window(offset));
+        if promote && !anchored {
+            self.maybe_warp_cursor_to_focus();
         }
     }
 
@@ -2620,6 +2676,7 @@ impl Niri {
             warp_flash: WarpFlash::default(),
             auto_master_seen: None,
             auto_master_paused: false,
+            click_anchor: None,
             bind_cooldown_timers: HashMap::new(),
             bind_repeat_timer: Option::default(),
             presentation_state,
