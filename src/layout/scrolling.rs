@@ -1699,6 +1699,10 @@ impl<W: LayoutElement> ScrollingSpace<W> {
         self.columns[self.active_column_idx].focus_bottom()
     }
 
+    pub fn is_first_column_active(&self) -> bool {
+        self.active_column_idx == 0
+    }
+
     pub fn move_column_to_index(&mut self, index: usize, focus: bool) {
         if self.columns.is_empty() {
             return;

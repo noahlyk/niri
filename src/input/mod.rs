@@ -931,6 +931,26 @@ impl State {
     }
 
     pub fn do_action(&mut self, action: Action, allow_when_locked: bool, time: InputTime) {
+        // Focus changes from these are a "pick" that auto-master should act on; any other
+        // action that moves focus is navigation.
+        let navigation = !matches!(
+            action,
+            Action::FocusWindow(_)
+                | Action::FocusWindowPrevious(..)
+                | Action::CloseWindow
+                | Action::CloseWindowById(_)
+                | Action::ToggleOverview
+                | Action::OpenOverview
+                | Action::CloseOverview
+                | Action::MruConfirm
+        );
+        self.run_action(action, allow_when_locked, time);
+        if navigation && !self.niri.layout.is_overview_open() {
+            self.keep_focused_column();
+        }
+    }
+
+    fn run_action(&mut self, action: Action, allow_when_locked: bool, time: InputTime) {
         if self.niri.is_locked() && !(allow_when_locked || allowed_when_locked(&action)) {
             return;
         }
@@ -1826,6 +1846,17 @@ impl State {
 
                 // FIXME: granular
                 self.niri.queue_redraw_all();
+            }
+            Action::ToggleAutoMaster => {
+                self.niri.auto_master_paused = !self.niri.auto_master_paused;
+                let state = if self.niri.auto_master_paused {
+                    "off"
+                } else {
+                    "on"
+                };
+                info!("auto-master {state}");
+                self.spawner
+                    .spawn_sh(format!("notify-send -t 1500 'Auto master' {state}"), None);
             }
             Action::MoveColumnToIndex(idx, focus) => {
                 self.niri.layout.move_column_to_index(idx, focus);
@@ -3467,6 +3498,8 @@ impl State {
                     return;
                 }
             }
+
+            self.auto_master_click(modifiers_from_state(mods).contains(mod_key.to_modifiers()));
 
             if let Some(mapped) = self.niri.window_under_cursor() {
                 let window = mapped.window.clone();

@@ -357,6 +357,7 @@ pub enum Action {
     ),
     MoveWindowDown(#[knuffel(property(name = "focus"), default = true)] bool),
     MoveWindowUp(#[knuffel(property(name = "focus"), default = true)] bool),
+    ToggleAutoMaster,
     MoveWindowDownOrToWorkspaceDown,
     MoveWindowUpOrToWorkspaceUp,
     ConsumeOrExpelWindowLeft,
@@ -700,6 +701,7 @@ impl From<niri_ipc::Action> for Action {
             niri_ipc::Action::MoveColumnToIndex { index, focus } => {
                 Self::MoveColumnToIndex(index, focus)
             }
+            niri_ipc::Action::ToggleAutoMaster {} => Self::ToggleAutoMaster,
             niri_ipc::Action::MoveColumnLeftOrToMonitorLeft {} => {
                 Self::MoveColumnLeftOrToMonitorLeft
             }
