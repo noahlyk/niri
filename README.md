@@ -16,6 +16,7 @@ Opt-in additions:
 | Config | Does |
 |---|---|
 | `input { auto-master }` | A window focused by click, launch, close or activation moves to the first column; keyboard navigation leaves columns alone. After a click the pointer stays on the spot you clicked |
+| `window-rule { max-pointer-rate 1000; }` | At most that many pointer updates a second on that window; held motion is added up, never dropped, and sent before any click or scroll |
 | `input { swallow-unbound-mod-keys }` | `Mod` chords with no bind are not sent to the window |
 
 Actions for `binds` (each runs completely before the next frame, no script needed):
