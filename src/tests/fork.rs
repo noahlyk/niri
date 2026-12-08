@@ -2,6 +2,7 @@
 
 use niri_config::{Action, Config, WorkspaceReference};
 use smithay::backend::input::InputTime;
+use smithay::utils::Point;
 use wayland_client::protocol::wl_surface::WlSurface;
 
 use super::client::ClientId;
@@ -9,12 +10,18 @@ use super::*;
 use crate::utils::with_toplevel_role;
 
 fn fixture() -> (Fixture, ClientId) {
-    let config = r#"
-        input { auto-master; }
+    fixture_with("")
+}
+
+/// The fork's usual test setup, with extra lines in `input {}`.
+fn fixture_with(input: &str) -> (Fixture, ClientId) {
+    let mut config = format!("input {{ auto-master; {input} }}");
+    config += r#"
+
         workspace "one"
         workspace "two"
     "#;
-    let config = Config::parse_mem(config).unwrap();
+    let config = Config::parse_mem(&config).unwrap();
     let mut f = Fixture::with_config(config);
     f.add_output(1, (1920, 1080));
     let id = f.add_client();
@@ -273,4 +280,123 @@ fn undo_layout_brings_a_column_back_from_another_monitor() {
     assert_eq!(columns(&mut f), "b* a");
     act(&mut f, Action::RedoLayout);
     assert_eq!(columns(&mut f), "b*");
+}
+
+/// Two rearrangements with focus wandering between them.
+fn wander(f: &mut Fixture, id: ClientId) {
+    open(f, id, "a");
+    open(f, id, "b");
+    open(f, id, "c");
+    act(f, Action::SendColumn(3));
+    assert_eq!(columns(f), "b* a c");
+    act(f, Action::FocusColumnRight);
+    act(f, Action::FocusColumnRight);
+    assert_eq!(columns(f), "b a c*");
+}
+
+#[test]
+fn undo_focus_each_goes_back_one_focus_change_at_a_time() {
+    let (mut f, id) = fixture_with(r#"undo-focus "each";"#);
+    wander(&mut f, id);
+    act(&mut f, Action::UndoLayout);
+    assert_eq!(columns(&mut f), "b a* c");
+    act(&mut f, Action::UndoLayout);
+    assert_eq!(columns(&mut f), "b* a c");
+    act(&mut f, Action::UndoLayout);
+    assert_eq!(columns(&mut f), "c* b a");
+}
+
+#[test]
+fn undo_focus_merge_makes_a_run_of_focus_changes_one_step() {
+    let (mut f, id) = fixture_with(r#"undo-focus "merge";"#);
+    wander(&mut f, id);
+    act(&mut f, Action::UndoLayout);
+    assert_eq!(columns(&mut f), "b* a c");
+    act(&mut f, Action::UndoLayout);
+    assert_eq!(columns(&mut f), "c* b a");
+    act(&mut f, Action::RedoLayout);
+    assert_eq!(columns(&mut f), "b* a c");
+    act(&mut f, Action::RedoLayout);
+    assert_eq!(columns(&mut f), "b a c*");
+}
+
+#[test]
+fn undo_focus_ignore_only_steps_through_rearrangements() {
+    let (mut f, id) = fixture_with(r#"undo-focus "ignore";"#);
+    wander(&mut f, id);
+    act(&mut f, Action::UndoLayout);
+    assert_eq!(columns(&mut f), "c* b a");
+}
+
+#[test]
+fn a_click_in_the_overview_keeps_the_pointer_on_that_spot() {
+    let (mut f, id) = fixture();
+    for name in ["a", "b"] {
+        let surface = open(&mut f, id, name);
+        let window = f.client(id).window(&surface);
+        window.set_size(600, 400);
+        window.commit();
+        f.double_roundtrip(id);
+    }
+    refresh(&mut f);
+    act(&mut f, Action::ToggleOverview);
+
+    // Find a spot on the shrunken "a" and where in the window it is.
+    let output = f.niri_output(1);
+    let origin = f.niri().global_space.output_geometry(&output).unwrap().loc;
+    let a = id_of(&mut f, "a");
+    let (pos, offset) = (0..1080)
+        .step_by(10)
+        .flat_map(|y| (0..1920).step_by(10).map(move |x| (x, y)))
+        .find_map(|(x, y)| {
+            let pos = Point::from((f64::from(x), f64::from(y)));
+            let (mapped, offset) = f.niri().layout.window_offset_under(&output, pos)?;
+            (mapped.id().get() == a).then_some((pos, offset))
+        })
+        .expect("\"a\" is visible in the overview");
+
+    // What a left click there does: remember the spot, then pick the window and close.
+    f.niri_state().move_cursor(origin.to_f64() + pos);
+    f.niri_state().auto_master_click(false);
+    let window = f
+        .niri_state()
+        .niri
+        .layout
+        .windows()
+        .find(|(_, m)| m.id().get() == a);
+    let window = window.unwrap().1.window.clone();
+    f.niri_state().niri.layout.activate_window(&window);
+    f.niri_state().niri.layout.close_overview();
+    refresh(&mut f);
+
+    let monitor = f.niri().layout.monitor_for_output(&output).unwrap();
+    let rect = monitor.active_window_visual_rectangle().unwrap();
+    let expected = origin.to_f64() + rect.loc + offset;
+    let pointer = f.niri().seat.get_pointer().unwrap().current_location();
+    assert_eq!(columns(&mut f), "a* b");
+    assert!(
+        (pointer.x - expected.x).abs() < 1.5 && (pointer.y - expected.y).abs() < 1.5,
+        "pointer {pointer:?}, expected {expected:?}"
+    );
+}
+
+#[test]
+fn warp_ring_settings_parse() {
+    let config = Config::parse_mem(
+        r##"cursor { warp-ring { color "#ff00ff"; radius 40; width 5; hold-ms 90; fade-ms 10; }; }"##,
+    )
+    .unwrap();
+    let ring = config.cursor.warp_ring;
+    assert!(!ring.off && ring.color.is_some());
+    assert_eq!(
+        (ring.radius, ring.width, ring.hold_ms, ring.fade_ms),
+        (40., 5., 90, 10)
+    );
+    assert!(
+        Config::parse_mem("cursor { warp-ring { off; }; }")
+            .unwrap()
+            .cursor
+            .warp_ring
+            .off
+    );
 }

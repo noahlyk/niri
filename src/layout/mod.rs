@@ -2494,6 +2494,15 @@ impl<W: LayoutElement> Layout<W> {
         mon.window_under(pos_within_output)
     }
 
+    pub fn window_offset_under(
+        &self,
+        output: &Output,
+        pos_within_output: Point<f64, Logical>,
+    ) -> Option<(&W, Point<f64, Logical>)> {
+        let mon = self.monitor_for_output(output)?;
+        mon.window_offset_under(pos_within_output)
+    }
+
     pub fn resize_edges_under(
         &self,
         output: &Output,

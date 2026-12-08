@@ -1151,10 +1151,9 @@ impl State {
         };
 
         // Not while the pointer is hidden: there is nothing to point at.
-        if !self.niri.config.borrow().cursor.no_warp_flash
-            && self.niri.pointer_visibility.is_visible()
-        {
-            self.niri.warp_flash.warped(cur_loc, p);
+        if self.niri.pointer_visibility.is_visible() {
+            let ring = self.niri.config.borrow().cursor.warp_ring;
+            self.niri.warp_flash.warped(&ring, cur_loc, p);
         }
 
         self.move_cursor(p);
@@ -1179,16 +1178,19 @@ impl State {
     fn click_anchor_under_pointer(&self) -> Option<(MappedId, Point<f64, Logical>)> {
         let pos = self.niri.seat.get_pointer().unwrap().current_location();
         let (output, pos_within_output) = self.niri.output_under(pos)?;
-        let (mapped, hit) = self.niri.layout.window_under(output, pos_within_output)?;
-        let HitType::Input { win_pos } = hit else {
-            return None;
-        };
-        if self.niri.layout.focus().map(|focus| focus.id()) == Some(mapped.id()) {
+        let (mapped, offset) = self
+            .niri
+            .layout
+            .window_offset_under(output, pos_within_output)?;
+        // Outside the overview a click on the focused window moves nothing. Inside it, every
+        // window is drawn somewhere else than where it will be.
+        if !self.niri.layout.is_overview_open()
+            && self.niri.layout.focus().map(|focus| focus.id()) == Some(mapped.id())
+        {
             return None;
         }
-        // win_pos is the buffer's position; measure from the window geometry inside it.
-        let origin = win_pos + mapped.window.geometry().loc.to_f64();
-        Some((mapped.id(), pos_within_output - origin))
+        // The offset is into the buffer; measure from the window geometry inside it.
+        Some((mapped.id(), offset - mapped.window.geometry().loc.to_f64()))
     }
 
     /// Puts the pointer at `offset` inside the focused tiled window.
@@ -1203,10 +1205,9 @@ impl State {
         };
         let output_geo = self.niri.global_space.output_geometry(output).unwrap();
         let target = output_geo.loc.to_f64() + window.loc + offset;
-        if !self.niri.config.borrow().cursor.no_warp_flash {
-            let from = self.niri.seat.get_pointer().unwrap().current_location();
-            self.niri.warp_flash.warped(from, target);
-        }
+        let ring = self.niri.config.borrow().cursor.warp_ring;
+        let from = self.niri.seat.get_pointer().unwrap().current_location();
+        self.niri.warp_flash.warped(&ring, from, target);
         self.move_cursor(target);
         true
     }
@@ -1214,6 +1215,7 @@ impl State {
     /// A button went down on a window. Mod-drags arrange by hand, so that window stays put.
     pub fn auto_master_click(&mut self, mod_down: bool) {
         if mod_down {
+            self.niri.click_anchor = None;
             if let Some(id) = self.niri.window_under_cursor().map(|mapped| mapped.id()) {
                 self.niri.auto_master_seen = Some(id);
             }
@@ -1234,6 +1236,11 @@ impl State {
         }
         let anchor = self.niri.click_anchor.take();
         let Some(id) = self.focused_tiled_window() else {
+            // A floating window stays where it is, but the click may have been in the overview.
+            let focused = self.niri.layout.focus().map(|mapped| mapped.id());
+            if let Some((_, offset)) = anchor.filter(|(clicked, _)| Some(*clicked) == focused) {
+                self.move_cursor_into_focused_window(offset);
+            }
             return;
         };
         let new = self.niri.auto_master_seen.replace(id) != Some(id);
@@ -1281,11 +1288,17 @@ impl State {
         self.niri.layout_history_dirty = false;
         self.niri.layout_history_focus = focus;
         let now = self.niri.layout.snapshot();
-        self.niri.layout_history.record(now);
+        let focus = self.niri.config.borrow().input.undo_focus;
+        self.niri.layout_history.record(now, focus);
     }
 
     pub fn step_layout_history(&mut self, redo: bool) {
-        if self.niri.layout_history.step(&mut self.niri.layout, redo) {
+        let focus = self.niri.config.borrow().input.undo_focus;
+        if self
+            .niri
+            .layout_history
+            .step(&mut self.niri.layout, redo, focus)
+        {
             self.maybe_warp_cursor_to_focus();
             // FIXME: granular
             self.niri.queue_redraw_all();

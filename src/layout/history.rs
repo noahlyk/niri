@@ -3,12 +3,21 @@
 //! A snapshot records which windows sit where and what has focus, never window contents.
 //! Opening and closing windows cannot be undone: those windows are left out of comparisons.
 
+use niri_config::input::UndoFocus;
+
 use super::scrolling::SavedColumn;
 use super::workspace::WorkspaceId;
 use super::{ActivateWindow, Layout, LayoutElement, MonitorSet};
 
 /// How many steps back are kept.
 const DEPTH: usize = 64;
+
+/// What sets two snapshots apart.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Change {
+    Arrangement,
+    Focus,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 struct SavedWorkspace<Id> {
@@ -43,8 +52,8 @@ impl<Id: Clone + PartialEq> Snapshot<Id> {
         self.windows().any(|other| other == id)
     }
 
-    /// Whether the windows present in both snapshots are arranged and focused differently.
-    pub(super) fn differs(&self, other: &Self) -> bool {
+    /// How the windows present in both snapshots differ in arrangement and focus.
+    pub(super) fn change(&self, other: &Self) -> Option<Change> {
         let same_windows =
             self.windows().all(|id| other.has(id)) && other.windows().all(|id| self.has(id));
 
@@ -88,10 +97,10 @@ impl<Id: Clone + PartialEq> Snapshot<Id> {
                     || !a.2.iter().all(|id| b.2.contains(id))
             });
         if moved {
-            return true;
+            return Some(Change::Arrangement);
         }
 
-        if same_windows {
+        let refocused = if same_windows {
             self.focus != other.focus || self.shown != other.shown || self.output != other.output
         } else {
             // A window opened or closed: focus moving because of that is not a step.
@@ -99,7 +108,8 @@ impl<Id: Clone + PartialEq> Snapshot<Id> {
                 (Some(a), Some(b)) => a != b && other.has(a) && self.has(b),
                 _ => false,
             }
-        }
+        };
+        refocused.then_some(Change::Focus)
     }
 }
 
@@ -108,6 +118,8 @@ pub struct History<Id> {
     current: Option<Snapshot<Id>>,
     back: Vec<Snapshot<Id>>,
     forward: Vec<Snapshot<Id>>,
+    /// The newest step back covers a run of focus changes (`undo-focus "merge"`).
+    in_focus_run: bool,
 }
 
 impl<Id> Default for History<Id> {
@@ -116,29 +128,54 @@ impl<Id> Default for History<Id> {
             current: None,
             back: Vec::new(),
             forward: Vec::new(),
+            in_focus_run: false,
         }
     }
 }
 
 impl<Id: Clone + PartialEq> History<Id> {
     /// Notes the layout as it is now, keeping the previous one as a step if it differs.
-    pub fn record(&mut self, now: Snapshot<Id>) {
-        if let Some(previous) = self.current.take() {
-            if previous.differs(&now) {
-                if self.back.len() == DEPTH {
-                    self.back.remove(0);
-                }
-                self.back.push(previous);
-                self.forward.clear();
+    pub fn record(&mut self, now: Snapshot<Id>, focus: UndoFocus) {
+        let Some(previous) = self.current.take() else {
+            self.current = Some(now);
+            return;
+        };
+        let (push, changed) = match (previous.change(&now), focus) {
+            (None, _) | (Some(Change::Focus), UndoFocus::Ignore) => (false, false),
+            // The step that started the run already leads back to before it.
+            (Some(Change::Focus), UndoFocus::Merge) => {
+                let push = !self.in_focus_run;
+                self.in_focus_run = true;
+                (push, true)
             }
+            (Some(change), _) => {
+                self.in_focus_run = false;
+                debug_assert!(change == Change::Arrangement || focus == UndoFocus::Each);
+                (true, true)
+            }
+        };
+        if push {
+            if self.back.len() == DEPTH {
+                self.back.remove(0);
+            }
+            self.back.push(previous);
+        }
+        if changed {
+            self.forward.clear();
         }
         self.current = Some(now);
     }
 
     /// Goes one step back (or forward again). Returns whether anything changed.
-    pub fn step<W: LayoutElement<Id = Id>>(&mut self, layout: &mut Layout<W>, redo: bool) -> bool {
+    pub fn step<W: LayoutElement<Id = Id>>(
+        &mut self,
+        layout: &mut Layout<W>,
+        redo: bool,
+        focus: UndoFocus,
+    ) -> bool {
         // Changes not recorded yet count as a step of their own.
-        self.record(layout.snapshot());
+        self.record(layout.snapshot(), focus);
+        self.in_focus_run = false;
 
         loop {
             let (from, to) = if redo {
@@ -154,7 +191,10 @@ impl<Id: Clone + PartialEq> History<Id> {
             let now = layout.snapshot();
             // A step that only concerned windows that are gone changes nothing: skip it.
             if let Some(previous) = self.current.take() {
-                if previous.differs(&now) {
+                let change = previous.change(&now);
+                let counts = change == Some(Change::Arrangement)
+                    || (change == Some(Change::Focus) && focus != UndoFocus::Ignore);
+                if counts {
                     to.push(previous);
                     self.current = Some(now);
                     return true;

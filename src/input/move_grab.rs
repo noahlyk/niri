@@ -117,6 +117,7 @@ impl MoveGrab {
     }
 
     fn begin_move(&mut self, data: &mut State) -> bool {
+        data.niri.click_anchor = None;
         if !data.niri.layout.interactive_move_begin(
             self.window.clone(),
             &self.start_output,
@@ -138,6 +139,7 @@ impl MoveGrab {
     }
 
     fn begin_view_offset(&mut self, data: &mut State) -> bool {
+        data.niri.click_anchor = None;
         let layout = &mut data.niri.layout;
         let Some(ws_idx) = layout.workspaces().find_map(|(mon, ws_idx, ws)| {
             let ws_idx = ws

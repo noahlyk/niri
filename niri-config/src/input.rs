@@ -33,6 +33,8 @@ pub struct Input {
     pub auto_master: bool,
     /// Swallow Mod chords that have no bind instead of sending them to the window.
     pub swallow_unbound_mod_keys: bool,
+    /// What `undo-layout` makes of changes that only moved focus.
+    pub undo_focus: UndoFocus,
     pub mod_key: Option<ModKey>,
     pub mod_key_nested: Option<ModKey>,
 }
@@ -67,6 +69,8 @@ pub struct InputPart {
     pub auto_master: Option<Flag>,
     #[knuffel(child)]
     pub swallow_unbound_mod_keys: Option<Flag>,
+    #[knuffel(child, unwrap(argument))]
+    pub undo_focus: Option<UndoFocus>,
     #[knuffel(child, unwrap(argument, str))]
     pub mod_key: Option<ModKey>,
     #[knuffel(child, unwrap(argument, str))]
@@ -87,6 +91,7 @@ impl MergeWith<InputPart> for Input {
 
         merge_clone!(
             (self, part),
+            undo_focus,
             touchpad,
             mouse,
             trackpoint,
@@ -178,6 +183,17 @@ impl Xkb {
 
 #[derive(PartialEq, Eq, Clone, Debug)]
 pub struct XkbFile(pub Option<String>);
+
+#[derive(knuffel::DecodeScalar, Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum UndoFocus {
+    /// Every focus change is a step of its own.
+    #[default]
+    Each,
+    /// Focus changes in a row make one step.
+    Merge,
+    /// Only rearrangements are steps.
+    Ignore,
+}
 
 #[derive(knuffel::DecodeScalar, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum TrackLayout {

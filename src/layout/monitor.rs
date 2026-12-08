@@ -1605,6 +1605,23 @@ impl<W: LayoutElement> Monitor<W> {
         }
     }
 
+    /// The window under the point and where in its buffer that is, unscaled even while the
+    /// overview draws it small.
+    pub fn window_offset_under(
+        &self,
+        pos_within_output: Point<f64, Logical>,
+    ) -> Option<(&W, Point<f64, Logical>)> {
+        let (ws, geo) = self.workspace_under(pos_within_output)?;
+        let mut pos = pos_within_output - geo.loc;
+        if self.overview_progress.is_some() {
+            pos = pos.downscale(self.overview_zoom());
+        }
+        match ws.window_under(pos)? {
+            (win, HitType::Input { win_pos }) => Some((win, pos - win_pos)),
+            _ => None,
+        }
+    }
+
     pub fn resize_edges_under(&self, pos_within_output: Point<f64, Logical>) -> Option<ResizeEdge> {
         if self.overview_progress.is_some() {
             return None;

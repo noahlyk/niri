@@ -1648,6 +1648,7 @@ mod tests {
                 pass_focus_click: false,
                 auto_master: false,
                 swallow_unbound_mod_keys: false,
+                undo_focus: Each,
                 mod_key: Some(
                     IsoLevel3Shift,
                 ),
@@ -2010,7 +2011,14 @@ mod tests {
                 hide_after_inactive_ms: Some(
                     3000,
                 ),
-                no_warp_flash: false,
+                warp_ring: WarpRing {
+                    off: false,
+                    color: None,
+                    radius: 30.0,
+                    width: 7.0,
+                    hold_ms: 150,
+                    fade_ms: 250,
+                },
             },
             screenshot_path: ScreenshotPath(
                 Some(

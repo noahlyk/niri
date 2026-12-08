@@ -20,8 +20,65 @@ pub struct Cursor {
     pub xcursor_size: u8,
     pub hide_when_typing: bool,
     pub hide_after_inactive_ms: Option<u32>,
-    /// Don't draw a ring where warp-mouse-to-focus moves the pointer.
-    pub no_warp_flash: bool,
+    /// The ring drawn where the compositor moves the pointer.
+    pub warp_ring: WarpRing,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WarpRing {
+    pub off: bool,
+    /// Defaults to the focused window border's color or gradient.
+    pub color: Option<Color>,
+    pub radius: f64,
+    pub width: f64,
+    pub hold_ms: u32,
+    pub fade_ms: u32,
+}
+
+impl Default for WarpRing {
+    fn default() -> Self {
+        Self {
+            off: false,
+            color: None,
+            radius: 30.,
+            width: 7.,
+            hold_ms: 150,
+            fade_ms: 250,
+        }
+    }
+}
+
+#[derive(knuffel::Decode, Debug, PartialEq)]
+pub struct WarpRingPart {
+    #[knuffel(child)]
+    pub off: bool,
+    #[knuffel(child)]
+    pub color: Option<Color>,
+    #[knuffel(child, unwrap(argument))]
+    pub radius: Option<FloatOrInt<1, 1000>>,
+    #[knuffel(child, unwrap(argument))]
+    pub width: Option<FloatOrInt<1, 1000>>,
+    #[knuffel(child, unwrap(argument))]
+    pub hold_ms: Option<u32>,
+    #[knuffel(child, unwrap(argument))]
+    pub fade_ms: Option<u32>,
+}
+
+impl MergeWith<WarpRingPart> for WarpRing {
+    fn merge_with(&mut self, part: &WarpRingPart) {
+        // A later block without `off` turns the ring back on, like other sections.
+        self.off = part.off;
+        if let Some(color) = part.color {
+            self.color = Some(color);
+        }
+        if let Some(radius) = part.radius {
+            self.radius = radius.0;
+        }
+        if let Some(width) = part.width {
+            self.width = width.0;
+        }
+        merge_clone!((self, part), hold_ms, fade_ms);
+    }
 }
 
 impl Default for Cursor {
@@ -31,7 +88,7 @@ impl Default for Cursor {
             xcursor_size: 24,
             hide_when_typing: false,
             hide_after_inactive_ms: None,
-            no_warp_flash: false,
+            warp_ring: WarpRing::default(),
         }
     }
 }
@@ -47,13 +104,13 @@ pub struct CursorPart {
     #[knuffel(child, unwrap(argument))]
     pub hide_after_inactive_ms: Option<u32>,
     #[knuffel(child)]
-    pub no_warp_flash: Option<Flag>,
+    pub warp_ring: Option<WarpRingPart>,
 }
 
 impl MergeWith<CursorPart> for Cursor {
     fn merge_with(&mut self, part: &CursorPart) {
         merge_clone!((self, part), xcursor_theme, xcursor_size);
-        merge!((self, part), hide_when_typing, no_warp_flash);
+        merge!((self, part), hide_when_typing, warp_ring);
         merge_clone_opt!((self, part), hide_after_inactive_ms);
     }
 }
