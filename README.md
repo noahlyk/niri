@@ -1,3 +1,60 @@
+# noahlyk's niri
+
+[niri](https://github.com/niri-wm/niri) releases plus a few patches. Branch: `noahlyk`.
+
+| Change | Turn it off |
+|---|---|
+| The click that focuses a window does not reach the app | `input { pass-focus-click }` |
+| A ring marks where `warp-mouse-to-focus` moves the pointer | `cursor { no-warp-flash }` |
+| A newly focused window closes the overview; `focused-window` works in the overview | `overview { stay-open-on-window-open }` |
+
+Opt-in additions:
+
+| Config | Does |
+|---|---|
+| `input { auto-master }` | A window focused by click, launch, close or activation moves to the first column; keyboard navigation leaves columns alone. After a click the pointer stays on the spot you clicked |
+| `input { swallow-unbound-mod-keys }` | `Mod` chords with no bind are not sent to the window |
+
+Actions for `binds` (each runs completely before the next frame, no script needed):
+
+```
+toggle-master                      // make this column first, or swap with the second
+promote-column 3                   // column 3 becomes first and focused
+send-column 3                      // move this column to 3, focus the first
+toggle-auto-master
+focus-workspace-master "name" smart=true   // smart: only switch monitor if it is on another
+move-column-to-workspace-master "name"
+focus-named-workspace-next         // and -previous
+move-column-to-named-workspace-next
+focus-urgent-window
+```
+
+Stock niri rejects all of these keys and actions, so a config that uses them needs this build.
+
+```sh
+git clone https://github.com/noahlyk/niri && cd niri
+makepkg -si          # or makepkg-atomic -si
+make update          # later: pull and reinstall
+```
+
+Back to stock: `sudo pacman -S niri`.
+
+## Branches
+
+`noahlyk` is what you build: 26.04, then one commit per feature, then packaging, CI and docs.
+Each feature is also on its own branch, one commit on top of 26.04:
+
+`feat/click-swallow`, `feat/warp-ring`, `feat/overview-close-on-open`, `feat/overview-ipc-focus`,
+`feat/swallow-mod-keys`, `feat/auto-master`, and on top of `feat/auto-master`:
+`feat/master-actions`, `feat/workspace-actions`, `feat/focus-urgent`, `feat/click-anchor`.
+
+A weekly job (`.github/workflows/sync.yml`) merges each new upstream release, builds and tests it,
+and pushes only if that passes; otherwise it opens an issue.
+
+---
+
+*Upstream README follows.*
+
 <h1 align="center"><img alt="niri" src="https://github.com/user-attachments/assets/07d05cd0-d5dc-4a28-9a35-51bae8f119a0"></h1>
 <p align="center">A scrollable-tiling Wayland compositor.</p>
 <p align="center">
