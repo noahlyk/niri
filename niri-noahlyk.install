@@ -1,6 +1,7 @@
 post_install() {
     echo "==> Log out and back in to run this build (the running niri keeps the old one)."
-    echo "==> Config stays in ~/.config/niri/config.kdl and also works with stock niri."
+    echo "==> Config stays in ~/.config/niri/config.kdl. Stock niri rejects this fork's options,"
+    echo "    so remove any you use before switching back."
     echo "==> Back to stock niri (works from a TTY): sudo pacman -S niri"
 }
 
