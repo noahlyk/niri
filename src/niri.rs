@@ -373,6 +373,9 @@ pub struct Niri {
     pub pending_mouse_release_binds: HashMap<u32, Bind>,
     /// Same as `pending_release_binds`, but for tablet tool buttons, keyed by the button code.
     pub pending_tablet_release_binds: HashMap<u32, Bind>,
+    /// The tiled window auto-master has already dealt with.
+    pub auto_master_seen: Option<MappedId>,
+    pub auto_master_paused: bool,
     pub bind_cooldown_timers: HashMap<Key, RegistrationToken>,
     pub bind_repeat_timer: Option<RegistrationToken>,
     pub keyboard_focus: KeyboardFocus,
@@ -886,6 +889,7 @@ impl State {
         self.niri.popups.cleanup();
         self.refresh_popup_grab();
         self.update_keyboard_focus();
+        self.apply_auto_master();
 
         // Should be called before refresh_layout() because that one will refresh other window
         // states and then send a pending configure.
@@ -1130,6 +1134,57 @@ impl State {
 
         self.move_cursor(p);
         true
+    }
+
+    /// Id of the focused window if it is tiled.
+    fn focused_tiled_window(&self) -> Option<MappedId> {
+        let layout = &self.niri.layout;
+        let id = layout.focus()?.id();
+        (!layout.active_workspace()?.is_floating_active()).then_some(id)
+    }
+
+    /// Treats the current focus as chosen by navigation: auto-master leaves it where it is.
+    pub fn keep_focused_column(&mut self) {
+        if let Some(id) = self.focused_tiled_window() {
+            self.niri.auto_master_seen = Some(id);
+        }
+    }
+
+    /// A button went down on a window. Mod-drags arrange by hand, so that window stays put.
+    pub fn auto_master_click(&mut self, mod_down: bool) {
+        if mod_down {
+            if let Some(id) = self.niri.window_under_cursor().map(|mapped| mapped.id()) {
+                self.niri.auto_master_seen = Some(id);
+            }
+        }
+    }
+
+    /// Moves a newly focused window to the first column (click, launch, close, activation).
+    fn apply_auto_master(&mut self) {
+        // Decided when the overview closes, from whatever was picked in it.
+        if !self.niri.config.borrow().input.auto_master || self.niri.layout.is_overview_open() {
+            return;
+        }
+        // Wait for the button to come up: a passed-through click holds a grab too.
+        if self.niri.seat.get_pointer().unwrap().is_grabbed() {
+            return;
+        }
+        let Some(id) = self.focused_tiled_window() else {
+            return;
+        };
+        if self.niri.auto_master_seen.replace(id) == Some(id) || self.niri.auto_master_paused {
+            return;
+        }
+        let off_master = self
+            .niri
+            .layout
+            .active_workspace()
+            .is_some_and(|ws| ws.is_active_column_off_master());
+        if off_master {
+            self.niri.layout.move_column_to_first(true);
+            self.maybe_warp_cursor_to_focus();
+            self.niri.queue_redraw_all();
+        }
     }
 
     pub fn move_cursor_to_focused_tile(&mut self, mode: CenterCoords) -> bool {
@@ -2990,6 +3045,8 @@ impl Niri {
             pending_release_binds: HashMap::new(),
             pending_mouse_release_binds: HashMap::new(),
             pending_tablet_release_binds: HashMap::new(),
+            auto_master_seen: None,
+            auto_master_paused: false,
             bind_cooldown_timers: HashMap::new(),
             bind_repeat_timer: Option::default(),
             presentation_state,
