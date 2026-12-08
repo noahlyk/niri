@@ -950,6 +950,11 @@ impl State {
         }
     }
 
+    fn is_floating_focused(&self) -> bool {
+        let workspace = self.niri.layout.active_workspace();
+        workspace.is_some_and(|ws| ws.is_floating_active())
+    }
+
     fn run_action(&mut self, action: Action, allow_when_locked: bool, time: InputTime) {
         if self.niri.is_locked() && !(allow_when_locked || allowed_when_locked(&action)) {
             return;
@@ -1846,6 +1851,29 @@ impl State {
 
                 // FIXME: granular
                 self.niri.queue_redraw_all();
+            }
+            Action::ToggleMaster => {
+                if !self.is_floating_focused() {
+                    let off_master = self
+                        .niri
+                        .layout
+                        .active_workspace()
+                        .is_some_and(|ws| ws.is_active_column_off_master());
+                    if !off_master {
+                        self.run_action(Action::FocusColumn(2), false, time);
+                    }
+                    self.run_action(Action::MoveColumnToIndex(1, true), false, time);
+                }
+            }
+            Action::PromoteColumn(idx) => {
+                self.run_action(Action::FocusColumn(idx), false, time);
+                self.run_action(Action::MoveColumnToIndex(1, true), false, time);
+            }
+            Action::SendColumn(idx) => {
+                if !self.is_floating_focused() {
+                    self.run_action(Action::MoveColumnToIndex(idx, true), false, time);
+                    self.run_action(Action::FocusColumn(1), false, time);
+                }
             }
             Action::ToggleAutoMaster => {
                 self.niri.auto_master_paused = !self.niri.auto_master_paused;
