@@ -538,6 +538,17 @@ impl State {
                         }
                     }
 
+                    // An unbound Mod chord is swallowed rather than typed into the window.
+                    if pressed
+                        && !is_inhibiting_shortcuts
+                        && !modified.is_modifier_key()
+                        && modifiers.contains(mod_key.to_modifiers())
+                        && this.niri.config.borrow().input.swallow_unbound_mod_keys
+                    {
+                        this.niri.suppressed_keys.insert(key_code);
+                        return FilterResult::Intercept(None);
+                    }
+
                     // Interaction with the active window, immediately update the active window's
                     // focus timestamp without waiting for a possible pending MRU lock-in delay.
                     this.niri.mru_apply_keyboard_commit();
