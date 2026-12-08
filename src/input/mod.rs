@@ -943,6 +943,7 @@ impl State {
                 | Action::OpenOverview
                 | Action::CloseOverview
                 | Action::MruConfirm
+                | Action::FocusUrgentWindow
         );
         self.run_action(action, allow_when_locked, time);
         if navigation && !self.niri.layout.is_overview_open() {
@@ -1939,6 +1940,17 @@ impl State {
             Action::MoveColumnToWorkspaceMaster(reference) => {
                 self.run_action(Action::MoveColumnToWorkspace(reference, true), false, time);
                 self.run_action(Action::MoveColumnToIndex(1, true), false, time);
+            }
+            Action::FocusUrgentWindow => {
+                let urgent = self
+                    .niri
+                    .layout
+                    .windows()
+                    .find(|(_, mapped)| mapped.is_urgent())
+                    .map(|(_, mapped)| mapped.window.clone());
+                if let Some(window) = urgent {
+                    self.focus_window(&window);
+                }
             }
             Action::FocusNamedWorkspaceNext => self.named_workspace_step(true, false, time),
             Action::FocusNamedWorkspacePrevious => self.named_workspace_step(false, false, time),
