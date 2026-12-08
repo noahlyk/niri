@@ -944,6 +944,7 @@ impl State {
                 | Action::CloseOverview
                 | Action::MruConfirm
                 | Action::FocusUrgentWindow
+                | Action::FocusOrSpawn(_)
         );
         self.run_action(action, allow_when_locked, time);
         if navigation && !self.niri.layout.is_overview_open() {
@@ -984,6 +985,40 @@ impl State {
     fn is_floating_focused(&self) -> bool {
         let workspace = self.niri.layout.active_workspace();
         workspace.is_some_and(|ws| ws.is_floating_active())
+    }
+
+    /// Remembers `command` for a screenshot about to be taken and returns where to save it.
+    fn prepare_screenshot_then(&mut self, command: Vec<String>) -> Option<String> {
+        if command.is_empty() {
+            warn!("screenshot-then needs a command");
+            return None;
+        }
+        // One file, overwritten each time, in the user-private runtime directory.
+        let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") else {
+            warn!("XDG_RUNTIME_DIR is not set");
+            return None;
+        };
+        let path = std::path::Path::new(&dir).join("niri-screenshot-then.png");
+        let path = path.to_str()?.to_owned();
+        self.niri.screenshot_then = Some((path.clone(), command));
+        Some(path)
+    }
+
+    /// Runs the pending screenshot-then command if `saved` is the file it waits for.
+    pub fn run_screenshot_then(&mut self, saved: Option<&str>) {
+        let waited_for = self
+            .niri
+            .screenshot_then
+            .as_ref()
+            .map(|(path, _)| path.as_str());
+        if saved.is_none() || saved != waited_for {
+            return;
+        }
+        if let Some((path, mut command)) = self.niri.screenshot_then.take() {
+            command.push(path);
+            let (token, _) = self.niri.activation_state.create_external_token(None);
+            self.spawner.spawn(command, Some(token.clone()));
+        }
     }
 
     fn run_action(&mut self, action: Action, allow_when_locked: bool, time: InputTime) {
@@ -1904,6 +1939,44 @@ impl State {
                 if !self.is_floating_focused() {
                     self.run_action(Action::MoveColumnToIndex(idx, true), false, time);
                     self.run_action(Action::FocusColumn(1), false, time);
+                }
+            }
+            Action::FocusOrSpawn(mut command) => {
+                if command.len() < 2 {
+                    warn!("focus-or-spawn needs an app-id and a command");
+                    return;
+                }
+                let app_id = command.remove(0);
+                let existing = self
+                    .niri
+                    .layout
+                    .windows()
+                    .find(|(_, mapped)| {
+                        with_toplevel_role(mapped.toplevel(), |role| {
+                            role.app_id.as_deref() == Some(app_id.as_str())
+                        })
+                    })
+                    .map(|(_, mapped)| mapped.window.clone());
+                match existing {
+                    Some(window) => self.focus_window(&window),
+                    None => self.run_action(Action::Spawn(command), false, time),
+                }
+            }
+            Action::ScreenshotThen(command) => {
+                if let Some(path) = self.prepare_screenshot_then(command) {
+                    self.run_action(Action::Screenshot(false, Some(path)), false, time);
+                }
+            }
+            Action::ScreenshotScreenThen(command) => {
+                if let Some(path) = self.prepare_screenshot_then(command) {
+                    let action = Action::ScreenshotScreen(true, false, Some(path));
+                    self.run_action(action, false, time);
+                }
+            }
+            Action::ScreenshotWindowThen(command) => {
+                if let Some(path) = self.prepare_screenshot_then(command) {
+                    let action = Action::ScreenshotWindow(true, false, Some(path));
+                    self.run_action(action, false, time);
                 }
             }
             Action::ToggleAutoMaster => {

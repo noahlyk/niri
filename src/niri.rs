@@ -379,6 +379,8 @@ pub struct Niri {
     /// The tiled window auto-master has already dealt with.
     pub auto_master_seen: Option<MappedId>,
     pub auto_master_paused: bool,
+    /// Command to run once the screenshot saved at this path is on disk.
+    pub screenshot_then: Option<(String, Vec<String>)>,
     /// The window just clicked while unfocused, and the point inside it that was clicked.
     pub click_anchor: Option<(MappedId, Point<f64, Logical>)>,
     pub bind_cooldown_timers: HashMap<Key, RegistrationToken>,
@@ -3108,6 +3110,7 @@ impl Niri {
             warp_flash: WarpFlash::default(),
             auto_master_seen: None,
             auto_master_paused: false,
+            screenshot_then: None,
             click_anchor: None,
             bind_cooldown_timers: HashMap::new(),
             bind_repeat_timer: Option::default(),
@@ -7129,6 +7132,7 @@ impl Niri {
         self.event_loop
             .insert_source(event_rx, move |event, _, state| match event {
                 calloop::channel::Event::Msg(path) => {
+                    state.run_screenshot_then(path.as_deref());
                     state.ipc_screenshot_taken(path);
                 }
                 calloop::channel::Event::Closed => (),

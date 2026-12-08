@@ -360,6 +360,10 @@ pub enum Action {
     ),
     MoveWindowDown(#[knuffel(property(name = "focus"), default = true)] bool),
     MoveWindowUp(#[knuffel(property(name = "focus"), default = true)] bool),
+    FocusOrSpawn(#[knuffel(arguments)] Vec<String>),
+    ScreenshotThen(#[knuffel(arguments)] Vec<String>),
+    ScreenshotScreenThen(#[knuffel(arguments)] Vec<String>),
+    ScreenshotWindowThen(#[knuffel(arguments)] Vec<String>),
     ToggleAutoMaster,
     FocusWorkspaceMaster(
         #[knuffel(argument)] WorkspaceReference,
@@ -716,6 +720,14 @@ impl From<niri_ipc::Action> for Action {
             niri_ipc::Action::MoveColumnToLast { focus } => Self::MoveColumnToLast(focus),
             niri_ipc::Action::MoveColumnToIndex { index, focus } => {
                 Self::MoveColumnToIndex(index, focus)
+            }
+            niri_ipc::Action::FocusOrSpawn { command } => Self::FocusOrSpawn(command),
+            niri_ipc::Action::ScreenshotThen { command } => Self::ScreenshotThen(command),
+            niri_ipc::Action::ScreenshotScreenThen { command } => {
+                Self::ScreenshotScreenThen(command)
+            }
+            niri_ipc::Action::ScreenshotWindowThen { command } => {
+                Self::ScreenshotWindowThen(command)
             }
             niri_ipc::Action::ToggleAutoMaster {} => Self::ToggleAutoMaster,
             niri_ipc::Action::FocusWorkspaceMaster { reference, smart } => {

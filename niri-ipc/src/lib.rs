@@ -535,6 +535,30 @@ pub enum Action {
         #[cfg_attr(feature = "clap", arg())]
         index: usize,
     },
+    /// Focus the window with an app-id, or spawn a command if there is none.
+    FocusOrSpawn {
+        /// The app-id, then the command and its arguments.
+        #[cfg_attr(feature = "clap", arg(last = true, required = true))]
+        command: Vec<String>,
+    },
+    /// Select a region, save it, then run a command with the file path appended.
+    ScreenshotThen {
+        /// Command and arguments.
+        #[cfg_attr(feature = "clap", arg(last = true, required = true))]
+        command: Vec<String>,
+    },
+    /// Save a screenshot of the screen, then run a command with the file path appended.
+    ScreenshotScreenThen {
+        /// Command and arguments.
+        #[cfg_attr(feature = "clap", arg(last = true, required = true))]
+        command: Vec<String>,
+    },
+    /// Save a screenshot of the window, then run a command with the file path appended.
+    ScreenshotWindowThen {
+        /// Command and arguments.
+        #[cfg_attr(feature = "clap", arg(last = true, required = true))]
+        command: Vec<String>,
+    },
     /// Pause or resume auto-master.
     ToggleAutoMaster {},
     /// Focus a workspace and its first column.
