@@ -11,9 +11,6 @@ use smithay::utils::{Logical, Point, Rectangle, Size};
 use crate::render_helpers::border::BorderRenderElement;
 use crate::utils::get_monotonic_time;
 
-/// Warps shorter than this are not worth pointing out.
-const MIN_DISTANCE: f64 = 8.;
-
 #[derive(Debug, Default)]
 pub struct WarpFlash {
     start: Option<Flash>,
@@ -32,7 +29,7 @@ impl WarpFlash {
     /// The pointer was warped between these two global positions.
     pub fn warped(&mut self, ring: &WarpRing, from: Point<f64, Logical>, to: Point<f64, Logical>) {
         let delta = to - from;
-        if !ring.off && delta.x.hypot(delta.y) >= MIN_DISTANCE {
+        if !ring.off && delta.x.hypot(delta.y) >= ring.min_distance {
             self.start = Some(Flash {
                 pos: to,
                 at: get_monotonic_time(),

@@ -9,8 +9,22 @@ use super::scrolling::SavedColumn;
 use super::workspace::WorkspaceId;
 use super::{ActivateWindow, Layout, LayoutElement, MonitorSet};
 
-/// How many steps back are kept.
-const DEPTH: usize = 64;
+/// How many steps back are kept unless `undo-depth` says otherwise.
+const DEPTH: u16 = 64;
+
+/// The user's `undo-focus` and `undo-depth` settings.
+#[derive(Debug, Clone, Copy)]
+pub struct Rules {
+    focus: UndoFocus,
+    depth: usize,
+}
+
+impl Rules {
+    pub fn new(focus: UndoFocus, depth: Option<u16>) -> Self {
+        let depth = usize::from(depth.unwrap_or(DEPTH));
+        Self { focus, depth }
+    }
+}
 
 /// What sets two snapshots apart.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -135,7 +149,8 @@ impl<Id> Default for History<Id> {
 
 impl<Id: Clone + PartialEq> History<Id> {
     /// Notes the layout as it is now, keeping the previous one as a step if it differs.
-    pub fn record(&mut self, now: Snapshot<Id>, focus: UndoFocus) {
+    pub fn record(&mut self, now: Snapshot<Id>, rules: Rules) {
+        let focus = rules.focus;
         let Some(previous) = self.current.take() else {
             self.current = Some(now);
             return;
@@ -155,11 +170,11 @@ impl<Id: Clone + PartialEq> History<Id> {
             }
         };
         if push {
-            if self.back.len() == DEPTH {
-                self.back.remove(0);
-            }
             self.back.push(previous);
         }
+        // Also applies a depth that was lowered since the last step.
+        let excess = self.back.len().saturating_sub(rules.depth);
+        self.back.drain(..excess);
         if changed {
             self.forward.clear();
         }
@@ -171,10 +186,11 @@ impl<Id: Clone + PartialEq> History<Id> {
         &mut self,
         layout: &mut Layout<W>,
         redo: bool,
-        focus: UndoFocus,
+        rules: Rules,
     ) -> bool {
         // Changes not recorded yet count as a step of their own.
-        self.record(layout.snapshot(), focus);
+        self.record(layout.snapshot(), rules);
+        let focus = rules.focus;
         self.in_focus_run = false;
 
         loop {

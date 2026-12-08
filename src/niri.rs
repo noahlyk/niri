@@ -154,7 +154,7 @@ use crate::input::{
 use crate::ipc::server::IpcServer;
 use crate::layer::mapped::LayerSurfaceRenderElement;
 use crate::layer::MappedLayer;
-use crate::layout::history::History;
+use crate::layout::history::{History, Rules as HistoryRules};
 use crate::layout::tile::TileRenderElement;
 use crate::layout::workspace::{Workspace, WorkspaceId};
 use crate::layout::{
@@ -1288,16 +1288,21 @@ impl State {
         self.niri.layout_history_dirty = false;
         self.niri.layout_history_focus = focus;
         let now = self.niri.layout.snapshot();
-        let focus = self.niri.config.borrow().input.undo_focus;
-        self.niri.layout_history.record(now, focus);
+        let rules = self.history_rules();
+        self.niri.layout_history.record(now, rules);
+    }
+
+    fn history_rules(&self) -> HistoryRules {
+        let config = self.niri.config.borrow();
+        HistoryRules::new(config.input.undo_focus, config.input.undo_depth)
     }
 
     pub fn step_layout_history(&mut self, redo: bool) {
-        let focus = self.niri.config.borrow().input.undo_focus;
+        let rules = self.history_rules();
         if self
             .niri
             .layout_history
-            .step(&mut self.niri.layout, redo, focus)
+            .step(&mut self.niri.layout, redo, rules)
         {
             self.maybe_warp_cursor_to_focus();
             // FIXME: granular

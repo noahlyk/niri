@@ -8,7 +8,7 @@ Built on niri's development code (past 26.04), so it also has upstream's unrelea
 | Change | Turn it off |
 |---|---|
 | The click that focuses a window does not reach the app | `input { pass-focus-click }` |
-| A ring marks where the pointer is moved to; `color`, `radius`, `width`, `hold-ms`, `fade-ms` set its look | `cursor { warp-ring { off; } }` |
+| A ring marks where the pointer is moved to; `color`, `radius`, `width`, `hold-ms`, `fade-ms`, `min-distance` adjust it | `cursor { warp-ring { off; } }` |
 | A newly focused window closes the overview; `focused-window` works in the overview | `overview { stay-open-on-window-open }` |
 
 Opt-in additions:
@@ -18,6 +18,7 @@ Opt-in additions:
 | `input { auto-master }` | A window focused by click, launch, close or activation moves to the first column; keyboard navigation leaves columns alone. After a click the pointer stays on the spot you clicked |
 | `window-rule { max-pointer-rate 1000; }` | At most that many pointer updates a second on that window; held motion is added up, never dropped, and sent before any click or scroll |
 | `input { undo-focus "merge"; }` | What `undo-layout` makes of focus-only changes: `"each"` (default) a step each, `"merge"` a run of them is one step, `"ignore"` not steps |
+| `input { undo-depth 64; }` | How many steps `undo-layout` keeps; 0 turns it off |
 | `input { swallow-unbound-mod-keys }` | `Mod` chords with no bind are not sent to the window |
 
 Actions for `binds` (each runs completely before the next frame, no script needed):

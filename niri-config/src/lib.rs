@@ -1649,6 +1649,7 @@ mod tests {
                 auto_master: false,
                 swallow_unbound_mod_keys: false,
                 undo_focus: Each,
+                undo_depth: None,
                 mod_key: Some(
                     IsoLevel3Shift,
                 ),
@@ -2018,6 +2019,7 @@ mod tests {
                     width: 7.0,
                     hold_ms: 150,
                     fade_ms: 250,
+                    min_distance: 8.0,
                 },
             },
             screenshot_path: ScreenshotPath(

@@ -35,6 +35,8 @@ pub struct Input {
     pub swallow_unbound_mod_keys: bool,
     /// What `undo-layout` makes of changes that only moved focus.
     pub undo_focus: UndoFocus,
+    /// How many steps `undo-layout` keeps; 0 turns it off. Unset: 64.
+    pub undo_depth: Option<u16>,
     pub mod_key: Option<ModKey>,
     pub mod_key_nested: Option<ModKey>,
 }
@@ -71,6 +73,8 @@ pub struct InputPart {
     pub swallow_unbound_mod_keys: Option<Flag>,
     #[knuffel(child, unwrap(argument))]
     pub undo_focus: Option<UndoFocus>,
+    #[knuffel(child, unwrap(argument))]
+    pub undo_depth: Option<u16>,
     #[knuffel(child, unwrap(argument, str))]
     pub mod_key: Option<ModKey>,
     #[knuffel(child, unwrap(argument, str))]
@@ -89,6 +93,7 @@ impl MergeWith<InputPart> for Input {
             swallow_unbound_mod_keys,
         );
 
+        merge_clone_opt!((self, part), undo_depth);
         merge_clone!(
             (self, part),
             undo_focus,

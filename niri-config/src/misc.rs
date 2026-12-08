@@ -33,6 +33,8 @@ pub struct WarpRing {
     pub width: f64,
     pub hold_ms: u32,
     pub fade_ms: u32,
+    /// Shorter jumps than this get no ring.
+    pub min_distance: f64,
 }
 
 impl Default for WarpRing {
@@ -44,6 +46,7 @@ impl Default for WarpRing {
             width: 7.,
             hold_ms: 150,
             fade_ms: 250,
+            min_distance: 8.,
         }
     }
 }
@@ -62,6 +65,8 @@ pub struct WarpRingPart {
     pub hold_ms: Option<u32>,
     #[knuffel(child, unwrap(argument))]
     pub fade_ms: Option<u32>,
+    #[knuffel(child, unwrap(argument))]
+    pub min_distance: Option<FloatOrInt<0, 100000>>,
 }
 
 impl MergeWith<WarpRingPart> for WarpRing {
@@ -76,6 +81,9 @@ impl MergeWith<WarpRingPart> for WarpRing {
         }
         if let Some(width) = part.width {
             self.width = width.0;
+        }
+        if let Some(min_distance) = part.min_distance {
+            self.min_distance = min_distance.0;
         }
         merge_clone!((self, part), hold_ms, fade_ms);
     }

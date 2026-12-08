@@ -383,7 +383,7 @@ fn a_click_in_the_overview_keeps_the_pointer_on_that_spot() {
 #[test]
 fn warp_ring_settings_parse() {
     let config = Config::parse_mem(
-        r##"cursor { warp-ring { color "#ff00ff"; radius 40; width 5; hold-ms 90; fade-ms 10; }; }"##,
+        r##"cursor { warp-ring { color "#ff00ff"; radius 40; width 5; hold-ms 90; fade-ms 10; min-distance 0; }; }"##,
     )
     .unwrap();
     let ring = config.cursor.warp_ring;
@@ -399,4 +399,14 @@ fn warp_ring_settings_parse() {
             .warp_ring
             .off
     );
+}
+
+#[test]
+fn undo_depth_limits_how_far_back_it_goes() {
+    let (mut f, id) = fixture_with("undo-depth 1;");
+    wander(&mut f, id);
+    act(&mut f, Action::UndoLayout);
+    assert_eq!(columns(&mut f), "b a* c");
+    act(&mut f, Action::UndoLayout);
+    assert_eq!(columns(&mut f), "b a* c", "nothing further back is kept");
 }
