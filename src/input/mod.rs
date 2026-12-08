@@ -678,6 +678,36 @@ impl State {
         }
     }
 
+    /// Focus or move to the next or previous named workspace on the active monitor.
+    fn named_workspace_step(&mut self, forward: bool, move_column: bool) {
+        let Some(monitor) = self.niri.layout.active_monitor_ref() else {
+            return;
+        };
+        let current = monitor.active_workspace_idx();
+        let named: Vec<usize> = (0..monitor.workspace_count())
+            .filter(|&idx| monitor.workspace_name(idx).is_some())
+            .collect();
+        // From an unnamed workspace, start at the matching end.
+        let target = if forward {
+            named.iter().find(|&&idx| idx > current).or(named.first())
+        } else {
+            named
+                .iter()
+                .rev()
+                .find(|&&idx| idx < current)
+                .or(named.last())
+        };
+        let Some(name) = target.and_then(|&idx| monitor.workspace_name(idx)) else {
+            return;
+        };
+        let reference = niri_config::WorkspaceReference::Name(name.clone());
+        if move_column {
+            self.run_action(Action::MoveColumnToWorkspaceMaster(reference), false);
+        } else {
+            self.run_action(Action::FocusWorkspaceMaster(reference, false), false);
+        }
+    }
+
     fn is_floating_focused(&self) -> bool {
         let workspace = self.niri.layout.active_workspace();
         workspace.is_some_and(|ws| ws.is_floating_active())
@@ -1485,6 +1515,34 @@ impl State {
                 info!("auto-master {state}");
                 spawn_sh(format!("notify-send -t 1500 'Auto master' {state}"), None);
             }
+            Action::FocusWorkspaceMaster(reference, smart) => {
+                let found = self.niri.find_output_and_workspace_index(reference.clone());
+                let other = found
+                    .and_then(|(output, _)| output)
+                    .filter(|output| self.niri.layout.active_output() != Some(output));
+                match other {
+                    Some(output) if smart => {
+                        self.niri.layout.focus_output(&output);
+                        if !self.maybe_warp_cursor_to_focus_centered() {
+                            self.move_cursor_to_output(&output);
+                        }
+                        self.niri.layer_shell_on_demand_focus = None;
+                        self.niri.queue_redraw_all();
+                    }
+                    _ => {
+                        self.run_action(Action::FocusWorkspace(reference), false);
+                        self.run_action(Action::FocusColumn(1), false);
+                    }
+                }
+            }
+            Action::MoveColumnToWorkspaceMaster(reference) => {
+                self.run_action(Action::MoveColumnToWorkspace(reference, true), false);
+                self.run_action(Action::MoveColumnToIndex(1), false);
+            }
+            Action::FocusNamedWorkspaceNext => self.named_workspace_step(true, false),
+            Action::FocusNamedWorkspacePrevious => self.named_workspace_step(false, false),
+            Action::MoveColumnToNamedWorkspaceNext => self.named_workspace_step(true, true),
+            Action::MoveColumnToNamedWorkspacePrevious => self.named_workspace_step(false, true),
             Action::MoveColumnToIndex(idx) => {
                 self.niri.layout.move_column_to_index(idx);
                 self.maybe_warp_cursor_to_focus();
