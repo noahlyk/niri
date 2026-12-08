@@ -1,0 +1,13 @@
+post_install() {
+    echo "==> Log out and back in to run this build (the running niri keeps the old one)."
+    echo "==> Config stays in ~/.config/niri/config.kdl and also works with stock niri."
+    echo "==> Back to stock niri (works from a TTY): sudo pacman -S niri"
+}
+
+post_upgrade() {
+    post_install
+}
+
+pre_remove() {
+    echo "==> Removing niri-noahlyk. Install a compositor before logging out: sudo pacman -S niri"
+}

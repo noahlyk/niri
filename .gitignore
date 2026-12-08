@@ -2,3 +2,6 @@
 /result
 
 .idea
+# makepkg output (src/ is niri itself: never run makepkg with -c/--cleanbuild here)
+/pkg/
+*.pkg.tar.*
