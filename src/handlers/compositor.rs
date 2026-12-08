@@ -238,7 +238,13 @@ impl CompositorHandler for State {
 
                         let new_focus = self.niri.layout.focus().map(|m| &m.window);
                         if new_focus == Some(&window) {
-                            // We activated the newly opened window.
+                            // We activated the newly opened window. Leave the overview so that it
+                            // is visible and gets the keyboard.
+                            if !self.niri.config.borrow().overview.stay_open_on_window_open
+                                && self.niri.layout.close_overview()
+                            {
+                                self.niri.queue_redraw_all();
+                            }
                             self.maybe_warp_cursor_to_focus();
                             self.niri.layer_shell_on_demand_focus = None;
                         }

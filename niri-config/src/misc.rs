@@ -123,6 +123,8 @@ pub struct Overview {
     pub zoom: f64,
     pub backdrop_color: Color,
     pub workspace_shadow: WorkspaceShadow,
+    /// Keep the overview open when a new window takes the focus.
+    pub stay_open_on_window_open: bool,
 }
 
 impl Default for Overview {
@@ -131,6 +133,7 @@ impl Default for Overview {
             zoom: 0.5,
             backdrop_color: DEFAULT_BACKDROP_COLOR,
             workspace_shadow: WorkspaceShadow::default(),
+            stay_open_on_window_open: false,
         }
     }
 }
@@ -143,11 +146,18 @@ pub struct OverviewPart {
     pub backdrop_color: Option<Color>,
     #[knuffel(child)]
     pub workspace_shadow: Option<WorkspaceShadowPart>,
+    #[knuffel(child)]
+    pub stay_open_on_window_open: Option<Flag>,
 }
 
 impl MergeWith<OverviewPart> for Overview {
     fn merge_with(&mut self, part: &OverviewPart) {
-        merge!((self, part), zoom, workspace_shadow);
+        merge!(
+            (self, part),
+            zoom,
+            workspace_shadow,
+            stay_open_on_window_open
+        );
         merge_clone!((self, part), backdrop_color);
     }
 }
