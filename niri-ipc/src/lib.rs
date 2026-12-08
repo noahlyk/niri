@@ -523,6 +523,29 @@ pub enum Action {
     MoveColumnRightOrToMonitorRight {},
     /// Pause or resume auto-master.
     ToggleAutoMaster {},
+    /// Focus a workspace and its first column.
+    FocusWorkspaceMaster {
+        /// Reference (index or name) of the workspace.
+        #[cfg_attr(feature = "clap", arg())]
+        reference: WorkspaceReferenceArg,
+        /// If the workspace is on another monitor, only focus that monitor.
+        #[cfg_attr(feature = "clap", arg(long))]
+        smart: bool,
+    },
+    /// Move the focused column to a workspace, as its first column.
+    MoveColumnToWorkspaceMaster {
+        /// Reference (index or name) of the workspace.
+        #[cfg_attr(feature = "clap", arg())]
+        reference: WorkspaceReferenceArg,
+    },
+    /// Focus the next named workspace on this monitor, wrapping around.
+    FocusNamedWorkspaceNext {},
+    /// Focus the previous named workspace on this monitor, wrapping around.
+    FocusNamedWorkspacePrevious {},
+    /// Move the focused column to the next named workspace on this monitor.
+    MoveColumnToNamedWorkspaceNext {},
+    /// Move the focused column to the previous named workspace on this monitor.
+    MoveColumnToNamedWorkspacePrevious {},
     /// Move the focused column to a specific index on its workspace.
     MoveColumnToIndex {
         /// New index for the column.

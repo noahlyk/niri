@@ -358,6 +358,15 @@ pub enum Action {
     MoveWindowDown(#[knuffel(property(name = "focus"), default = true)] bool),
     MoveWindowUp(#[knuffel(property(name = "focus"), default = true)] bool),
     ToggleAutoMaster,
+    FocusWorkspaceMaster(
+        #[knuffel(argument)] WorkspaceReference,
+        #[knuffel(property(name = "smart"), default)] bool,
+    ),
+    MoveColumnToWorkspaceMaster(#[knuffel(argument)] WorkspaceReference),
+    FocusNamedWorkspaceNext,
+    FocusNamedWorkspacePrevious,
+    MoveColumnToNamedWorkspaceNext,
+    MoveColumnToNamedWorkspacePrevious,
     MoveWindowDownOrToWorkspaceDown,
     MoveWindowUpOrToWorkspaceUp,
     ConsumeOrExpelWindowLeft,
@@ -702,6 +711,20 @@ impl From<niri_ipc::Action> for Action {
                 Self::MoveColumnToIndex(index, focus)
             }
             niri_ipc::Action::ToggleAutoMaster {} => Self::ToggleAutoMaster,
+            niri_ipc::Action::FocusWorkspaceMaster { reference, smart } => {
+                Self::FocusWorkspaceMaster(WorkspaceReference::from(reference), smart)
+            }
+            niri_ipc::Action::MoveColumnToWorkspaceMaster { reference } => {
+                Self::MoveColumnToWorkspaceMaster(WorkspaceReference::from(reference))
+            }
+            niri_ipc::Action::FocusNamedWorkspaceNext {} => Self::FocusNamedWorkspaceNext,
+            niri_ipc::Action::FocusNamedWorkspacePrevious {} => Self::FocusNamedWorkspacePrevious,
+            niri_ipc::Action::MoveColumnToNamedWorkspaceNext {} => {
+                Self::MoveColumnToNamedWorkspaceNext
+            }
+            niri_ipc::Action::MoveColumnToNamedWorkspacePrevious {} => {
+                Self::MoveColumnToNamedWorkspacePrevious
+            }
             niri_ipc::Action::MoveColumnLeftOrToMonitorLeft {} => {
                 Self::MoveColumnLeftOrToMonitorLeft
             }
