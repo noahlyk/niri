@@ -2875,6 +2875,7 @@ impl State {
 
             if let Some(mapped) = self.niri.window_under_cursor() {
                 let window = mapped.window.clone();
+                let was_focused = self.niri.layout.focus().is_some_and(|m| m.window == window);
 
                 // Check if we need to start an interactive move.
                 if button == Some(MouseButton::Left) && !pointer.is_grabbed() {
@@ -2988,6 +2989,22 @@ impl State {
 
                 // FIXME: granular.
                 self.niri.queue_redraw_all();
+
+                // The click that focuses a window only focuses it: neither the press nor the
+                // release reaches the app. Mod-clicks and clicks during a grab are untouched.
+                if !was_focused
+                    && !is_overview_open
+                    && !pointer.is_grabbed()
+                    && !modifiers_from_state(mods).contains(mod_key.to_modifiers())
+                    && !self.niri.config.borrow().input.pass_focus_click
+                {
+                    self.niri.suppressed_buttons.insert(button_code);
+                    self.update_pointer_contents();
+                    let layer_under = self.niri.pointer_contents.layer.clone();
+                    self.niri.focus_layer_surface_if_on_demand(layer_under);
+                    pointer.frame(self);
+                    return;
+                }
             } else if let Some((output, ws)) = is_overview_open
                 .then(|| self.niri.workspace_under_cursor(false))
                 .flatten()
