@@ -410,3 +410,20 @@ fn undo_depth_limits_how_far_back_it_goes() {
     act(&mut f, Action::UndoLayout);
     assert_eq!(columns(&mut f), "b a* c", "nothing further back is kept");
 }
+
+#[test]
+fn edge_resist_is_off_until_written_and_takes_an_acceleration() {
+    let off = Config::parse_mem("").unwrap().cursor.edge_resist;
+    assert!(!off.on);
+
+    let bare = Config::parse_mem("cursor { edge-resist; }").unwrap();
+    assert!(bare.cursor.edge_resist.on);
+    assert_eq!(bare.cursor.edge_resist.min_accel, 0.);
+
+    let tuned = Config::parse_mem("cursor { edge-resist { min-accel -500; }; }").unwrap();
+    assert!(tuned.cursor.edge_resist.on);
+    assert_eq!(tuned.cursor.edge_resist.min_accel, -500.);
+
+    let disabled = Config::parse_mem("cursor { edge-resist { off; }; }").unwrap();
+    assert!(!disabled.cursor.edge_resist.on);
+}

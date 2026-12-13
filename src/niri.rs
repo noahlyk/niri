@@ -389,6 +389,8 @@ pub struct Niri {
     /// Pointer motion held back by `max-pointer-rate`, and the timer that delivers it.
     pub motion_limiter: crate::input::motion_limiter::MotionLimiter,
     pub motion_flush_timer: Option<RegistrationToken>,
+    /// Pointer speed for `cursor { edge-resist }`.
+    pub edge_resist: crate::input::edge_resist::EdgeResist,
     /// Command to run once the screenshot saved at this path is on disk.
     pub screenshot_then: Option<(String, Vec<String>)>,
     /// The window just clicked while unfocused, and the point inside it that was clicked.
@@ -3176,6 +3178,7 @@ impl Niri {
             layout_history_focus: None,
             motion_limiter: Default::default(),
             motion_flush_timer: None,
+            edge_resist: Default::default(),
             screenshot_then: None,
             click_anchor: None,
             bind_cooldown_timers: HashMap::new(),

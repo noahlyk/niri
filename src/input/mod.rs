@@ -67,6 +67,7 @@ use crate::window::Mapped;
 
 pub mod backend_ext;
 pub mod click_grab;
+pub mod edge_resist;
 pub mod motion_limiter;
 pub mod move_grab;
 pub mod pick_color_grab;
@@ -3206,6 +3207,11 @@ impl State {
         // Any of the early returns here mean that the pointer is not inside the hot corner.
         self.niri.pointer_inside_hot_corner = false;
 
+        let edge_resist = self.niri.config.borrow().cursor.edge_resist;
+        if edge_resist.on {
+            self.niri.edge_resist.push(time.micros(), delta.x, delta.y);
+        }
+
         // We need an output to be able to move the pointer.
         if self.niri.global_space.outputs().next().is_none() {
             return;
@@ -3307,14 +3313,47 @@ impl State {
             }
         }
 
-        if self
-            .niri
-            .global_space
-            .output_under(new_pos)
-            .next()
-            .is_none()
+        // `cursor { edge-resist }`: leaving for another output takes acceleration towards it.
+        let held_on_output = edge_resist.on && {
+            let from = self.niri.global_space.output_under(pos).next();
+            let to = self.niri.global_space.output_under(new_pos).next();
+            match (from, to) {
+                (Some(from), Some(to)) if from != to => {
+                    let geom = self
+                        .niri
+                        .global_space
+                        .output_geometry(from)
+                        .unwrap()
+                        .to_f64();
+                    // The edge being crossed: the axis the pointer overshot the most.
+                    let over_x =
+                        (geom.loc.x - new_pos.x).max(new_pos.x - (geom.loc.x + geom.size.w));
+                    let over_y =
+                        (geom.loc.y - new_pos.y).max(new_pos.y - (geom.loc.y + geom.size.h));
+                    let toward = if over_x >= over_y {
+                        (if new_pos.x < geom.loc.x { -1. } else { 1. }, 0.)
+                    } else {
+                        (0., if new_pos.y < geom.loc.y { -1. } else { 1. })
+                    };
+                    !self
+                        .niri
+                        .edge_resist
+                        .may_cross(toward, edge_resist.min_accel)
+                }
+                _ => false,
+            }
+        };
+
+        if held_on_output
+            || self
+                .niri
+                .global_space
+                .output_under(new_pos)
+                .next()
+                .is_none()
         {
-            // We ended up outside the outputs and need to clip the movement.
+            // We ended up outside the outputs (or are held back from the next one) and need to
+            // clip the movement.
             if let Some(output) = self.niri.global_space.output_under(pos).next() {
                 // The pointer was previously on some output. Clip the movement against its
                 // boundaries.

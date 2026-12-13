@@ -22,6 +22,43 @@ pub struct Cursor {
     pub hide_after_inactive_ms: Option<u32>,
     /// The ring drawn where the compositor moves the pointer.
     pub warp_ring: WarpRing,
+    /// Holds the pointer on its monitor unless it is moving fast enough to leave.
+    pub edge_resist: EdgeResist,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EdgeResist {
+    pub on: bool,
+    /// Acceleration towards the edge, in px/s²; at least this crosses to another monitor.
+    /// Negative allows some slowing down.
+    pub min_accel: f64,
+}
+
+impl Default for EdgeResist {
+    fn default() -> Self {
+        Self {
+            on: false,
+            min_accel: 0.,
+        }
+    }
+}
+
+#[derive(knuffel::Decode, Debug, PartialEq)]
+pub struct EdgeResistPart {
+    #[knuffel(child)]
+    pub off: bool,
+    #[knuffel(child, unwrap(argument))]
+    pub min_accel: Option<FloatOrInt<-10000000, 10000000>>,
+}
+
+impl MergeWith<EdgeResistPart> for EdgeResist {
+    fn merge_with(&mut self, part: &EdgeResistPart) {
+        // Writing the block turns it on, unless it says `off`.
+        self.on = !part.off;
+        if let Some(min_accel) = part.min_accel {
+            self.min_accel = min_accel.0;
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -97,6 +134,7 @@ impl Default for Cursor {
             hide_when_typing: false,
             hide_after_inactive_ms: None,
             warp_ring: WarpRing::default(),
+            edge_resist: EdgeResist::default(),
         }
     }
 }
@@ -113,12 +151,14 @@ pub struct CursorPart {
     pub hide_after_inactive_ms: Option<u32>,
     #[knuffel(child)]
     pub warp_ring: Option<WarpRingPart>,
+    #[knuffel(child)]
+    pub edge_resist: Option<EdgeResistPart>,
 }
 
 impl MergeWith<CursorPart> for Cursor {
     fn merge_with(&mut self, part: &CursorPart) {
         merge_clone!((self, part), xcursor_theme, xcursor_size);
-        merge!((self, part), hide_when_typing, warp_ring);
+        merge!((self, part), hide_when_typing, warp_ring, edge_resist);
         merge_clone_opt!((self, part), hide_after_inactive_ms);
     }
 }

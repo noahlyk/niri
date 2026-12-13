@@ -19,6 +19,7 @@ Opt-in additions:
 | `window-rule { max-pointer-rate 1000; }` | At most that many pointer updates a second on that window; held motion is added up, never dropped, and sent before any click or scroll |
 | `input { undo-focus "merge"; }` | What `undo-layout` makes of focus-only changes: `"each"` (default) a step each, `"merge"` a run of them is one step, `"ignore"` not steps |
 | `input { undo-depth 64; }` | How many steps `undo-layout` keeps; 0 turns it off |
+| `cursor { edge-resist { min-accel 0; } }` | The pointer only leaves for another monitor if it is speeding up towards that edge by at least `min-accel` px/s² (negative allows some slowing down, 0 means no slowing at all); a mouse slowing to a stop at the edge stays on its monitor. `edge-resist { off; }` turns it off again |
 | `input { swallow-unbound-mod-keys }` | `Mod` chords with no bind are not sent to the window |
 
 Actions for `binds` (each runs completely before the next frame, no script needed):

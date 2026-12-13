@@ -2021,6 +2021,10 @@ mod tests {
                     fade_ms: 250,
                     min_distance: 8.0,
                 },
+                edge_resist: EdgeResist {
+                    on: false,
+                    min_accel: 0.0,
+                },
             },
             screenshot_path: ScreenshotPath(
                 Some(
